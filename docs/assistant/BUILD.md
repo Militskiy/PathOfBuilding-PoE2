@@ -73,3 +73,28 @@ $pack = './assistant/scripts/New-EnginePack.ps1'
 ```
 
 Use a dedicated development key for these tests. Never ship tests, the pack builder, the deliberately broken candidate or the key directory. Without a trusted public key an ordinary Cargo build can still run independent functionality. Engine operations fail closed.
+
+## Offline Quick Loot and history
+
+With the release binary above, start the desktop without arguments. Select a league first. The initial view reads stored drops only. A Check drops action reads Windows history once when Clipboard history is selected. Use Last N copies, Item file, Pending batch or Recent drops to change the source. Save new items skips identical history copies already recorded. Regrade all & save preserves existing IDs. Private suppresses history lookups and persistence. Read only allows matching saved versions without writes. No prices or links suppresses all valuation work. The prices and grade are independent. Select a name to inspect effects, salvage hints and a search. Select its price to open an Instant Buyout link. These are asking prices and never evidence of a sale or stock.
+
+For an isolated test from the root, use a unique home and only the supplied synthetic files.
+
+```powershell
+$app = Join-Path $bin 'pob2-optimizer.exe'
+$data = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+& $app --home $data quick-loot --league Practice --file assistant/fixtures/eight.json --record --offline --table
+& $app --home $data ql --league Practice --file assistant/fixtures/greatsword.txt --private
+& $app --home $data loot-history --league Practice --query Blade --table
+& $app --home $data quick-loot --league Practice --recent 8 --offline --desktop
+& $app --home $data item assistant/fixtures/ring.txt --league Practice
+& $app --home $data loot-rules --type boots
+cargo build --manifest-path $manifest --locked --release --example quick_bench
+& "$bin/examples/quick_bench.exe"
+$env:POB2_PREVIEW_DIR = Join-Path $data 'offscreen'
+cargo test --manifest-path $manifest --locked --release --lib desktop::preview
+```
+
+The ql shortcut defaults to brief recorded checks. The accompanying ql.ps1 uses chat output. Passing a file replaces the history request. Markdown and structured results preserve numeric sorting values and original units. The companion equipment sheet is saved only for explicit recording and excludes currency stacks. Quick-compare accepts two saved IDs and a league. Use --spent-ex only to explicitly report a crafting cost. No wallet mutation follows. Storage lives under LOCALAPPDATA/PoB2-optimizer/v1 or the chosen --home directory. A missing read-only database uses an in-memory schema.
+
+For a reviewed sample, use loot-prices with the league, key, full Instant Buyout URL, --observed-at with time zone or --seen-now, and --asks ex=10 ex=10 ex=11. Use --matches 0 only for a verified empty result. Add --broader with the matching relaxed link. The app preserves observation history, treats 15 minutes as the review threshold and hides 24-hour-old ballparks. The local adapter uses the supported PoB2 filter IDs and a relaxed preset adapted from Exiled Exchange 2. See assistant/third_party/Exiled-Exchange-2.LICENSE.

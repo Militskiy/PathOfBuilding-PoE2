@@ -1,0 +1,552 @@
+{
+  "fields": [
+    [
+      "life",
+      "\\+(\\d+) to maximum Life"
+    ],
+    [
+      "mana",
+      "\\+(\\d+) to maximum Mana"
+    ],
+    [
+      "spirit",
+      "\\+(\\d+) to Spirit"
+    ],
+    [
+      "energy_shield",
+      "\\+(\\d+) to maximum Energy Shield"
+    ],
+    [
+      "rarity",
+      "(\\d+)% increased Rarity of Items found"
+    ],
+    [
+      "skill_speed",
+      "(\\d+)% increased Skill Speed"
+    ],
+    [
+      "cast_speed",
+      "(\\d+)% increased Cast Speed"
+    ],
+    [
+      "crit_chance",
+      "(\\d+)% increased Critical Hit Chance"
+    ],
+    [
+      "accuracy",
+      "\\+(\\d+) to Accuracy Rating"
+    ],
+    [
+      "life_regen",
+      "(\\d+(?:\\.\\d+)?) Life Regeneration per second"
+    ],
+    [
+      "speed",
+      "(\\d+)% increased Movement Speed"
+    ],
+    [
+      "attack_speed",
+      "(\\d+)% increased Attack Speed"
+    ],
+    [
+      "melee",
+      "\\+(\\d+) to (?:the )?Level of all Melee Skill(?:s| Gems)"
+    ],
+    [
+      "physical_pct",
+      "(\\d+)% increased Physical Damage"
+    ],
+    [
+      "strength",
+      "\\+(\\d+) to Strength"
+    ],
+    [
+      "dexterity",
+      "\\+(\\d+) to Dexterity"
+    ],
+    [
+      "intelligence",
+      "\\+(\\d+) to Intelligence"
+    ],
+    [
+      "mana_leech",
+      "Leech(?:es)? ([\\d.]+)% of Physical (?:Attack )?Damage as Mana"
+    ],
+    [
+      "life_leech",
+      "Leech(?:es)? ([\\d.]+)% of Physical (?:Attack )?Damage as Life"
+    ],
+    [
+      "fire",
+      "([+-]\\d+)% to fire Resistance"
+    ],
+    [
+      "cold",
+      "([+-]\\d+)% to cold Resistance"
+    ],
+    [
+      "lightning",
+      "([+-]\\d+)% to lightning Resistance"
+    ],
+    [
+      "chaos",
+      "([+-]\\d+)% to chaos Resistance"
+    ]
+  ],
+  "patterns": [
+    [
+      "projectile_levels",
+      "\\+(\\d+) to (?:the )?Level of all Projectile Skill(?:s| Gems)"
+    ],
+    [
+      "skill_levels",
+      "\\+(\\d+) to (?:the )?Level of all (?:[\\w ]+ )?Skill(?:s| Gems)"
+    ],
+    [
+      "armour",
+      "\\+(\\d+) to Armour"
+    ],
+    [
+      "evasion",
+      "\\+(\\d+) to Evasion Rating"
+    ],
+    [
+      "defence_pct",
+      "(\\d+)% increased (?:maximum )?(?:Armour|Evasion(?: Rating)?|Energy Shield)(?: and (?:Evasion(?: Rating)?|Energy Shield|Armour))?"
+    ],
+    [
+      "elemental_armour",
+      "\\+?(\\d+)% of Armour also applies to Elemental Damage"
+    ],
+    [
+      "physical_reduction",
+      "(\\d+)% additional Physical Damage Reduction"
+    ],
+    [
+      "block",
+      "(\\d+)% increased Block Chance"
+    ],
+    [
+      "crit_chance",
+      "(\\d+)% increased Critical (?:Hit Chance for (?:Spells|Attacks)|Spell Hit Chance)"
+    ],
+    [
+      "crit_bonus",
+      "\\+?(\\d+)% (?:to|increased) Critical (?:Spell )?Damage Bonus(?: for (?:Spells|Attack Damage))?"
+    ],
+    [
+      "life_pct",
+      "(\\d+)% increased maximum Life"
+    ],
+    [
+      "mana_pct",
+      "(\\d+)% increased maximum Mana"
+    ],
+    [
+      "recoup_life",
+      "(\\d+)% of Damage taken Recouped as Life"
+    ],
+    [
+      "recoup_mana",
+      "(\\d+)% of Damage taken Recouped as Mana"
+    ],
+    [
+      "recharge",
+      "(\\d+)% increased Energy Shield Recharge Rate"
+    ],
+    [
+      "elemental_attacks",
+      "(\\d+)% increased Elemental Damage with Attacks"
+    ],
+    [
+      "damage_pct",
+      "(\\d+)% increased (?:(?:Attack|Melee|Projectile|Cold|Fire|Lightning|Chaos|Elemental) )?Damage(?: with [\\w ]+)?"
+    ],
+    [
+      "spell_more",
+      "(\\d+)% more Spell Damage"
+    ],
+    [
+      "spell_pct",
+      "(\\d+)% increased Spell Damage"
+    ],
+    [
+      "extra_damage",
+      "Gain (\\d+)% of Damage as Extra (?:Fire|Cold|Lightning|Chaos) Damage"
+    ],
+    [
+      "spell_projectiles",
+      "(\\d+)% chance for Spell Skills to fire \\d+ additional Projectiles"
+    ],
+    [
+      "curse",
+      "(\\d+)% increased Curse Magnitudes"
+    ],
+    [
+      "exposure",
+      "(\\d+)% increased Exposure Effect"
+    ],
+    [
+      "withered",
+      "(\\d+)% increased Withered Magnitude"
+    ],
+    [
+      "spell_ailment",
+      "(\\d+)% increased (?:Flammability Magnitude|Freeze Buildup|Decay inflicted|chance to Shock)"
+    ],
+    [
+      "mana_regen",
+      "(\\d+)% increased Mana Regeneration Rate"
+    ],
+    [
+      "mana_leech",
+      "Leeches ([\\d.]+)% of Physical (?:Attack )?Damage as Mana"
+    ],
+    [
+      "life_leech",
+      "Leech(?:es)? ([\\d.]+)% of Physical (?:Attack )?Damage as Life"
+    ],
+    [
+      "shade",
+      "\\+(\\d+) to Shade Limit"
+    ],
+    [
+      "darkness",
+      "\\+(\\d+) to Maximum Darkness"
+    ],
+    [
+      "rage",
+      "\\+(\\d+) to Maximum Rage"
+    ],
+    [
+      "armour_break",
+      "Break (\\d+)% increased Armour"
+    ],
+    [
+      "fissure",
+      "Skills which create Fissures have a (\\d+)% chance to create an additional Fissure"
+    ],
+    [
+      "extra_charge",
+      "(\\d+)% chance when you gain a (?:Frenzy|Power|Endurance) Charge to gain an additional \\w+ Charge"
+    ],
+    [
+      "ailments",
+      "(\\d+)% increased Magnitude of (?:Damaging )?\\w+ you inflict"
+    ],
+    [
+      "area",
+      "(\\d+)% increased Area of Effect"
+    ],
+    [
+      "pierce",
+      "\\+(\\d+)% Surpassing chance to Pierce a target"
+    ],
+    [
+      "stun",
+      "(?:Causes )?(\\d+)% increased Stun Buildup"
+    ],
+    [
+      "aftershock",
+      "(\\d+)% (?:Surpassing )?chance for Slam Skills you use yourself to cause an Aftershock"
+    ],
+    [
+      "shapeshifting",
+      "(\\d+)% increased bonuses gained from Shapeshifting forms"
+    ],
+    [
+      "projectile_chance",
+      "Bow Attacks have \\+?(\\d+)% (?:Surpassing )?chance to fire an additional Projectile"
+    ],
+    [
+      "projectiles",
+      "(?:Bow )?Attacks fire (\\d+) additional Projectiles?"
+    ],
+    [
+      "projectile_speed",
+      "(\\d+)% increased Projectile Speed"
+    ],
+    [
+      "reload",
+      "(\\d+)% increased (?:Crossbow )?Reload Speed"
+    ],
+    [
+      "spirit_pct",
+      "(\\d+)% increased Spirit"
+    ],
+    [
+      "minion_life",
+      "Minions have (\\d+)% increased maximum Life"
+    ],
+    [
+      "ally_damage",
+      "Allies in your Presence deal (\\d+)% increased Damage"
+    ],
+    [
+      "ally_crit",
+      "Allies in your Presence have (\\d+)% increased Critical (?:Hit Chance|Damage Bonus)"
+    ],
+    [
+      "ally_speed",
+      "Allies in your Presence have (\\d+)% increased (?:Attack|Cast) Speed"
+    ],
+    [
+      "ally_res",
+      "Allies in your Presence have \\+(\\d+)% to all Elemental Resistances"
+    ],
+    [
+      "ally_regen",
+      "Allies in your Presence Regenerate ([\\d.]+) Life per second"
+    ],
+    [
+      "presence",
+      "(\\d+)% increased Presence Area of Effect"
+    ],
+    [
+      "charm_slots",
+      "Has (\\d+) Charm Slots?"
+    ],
+    [
+      "charm_duration",
+      "(\\d+)% increased Charm Effect Duration"
+    ],
+    [
+      "flask_sec",
+      "Flasks gain ([\\d.]+) Charges per Second"
+    ],
+    [
+      "flask_rate",
+      "(\\d+)% increased Flask (?:Life|Mana) Recovery Rate"
+    ],
+    [
+      "charges_sec",
+      "Gains ([\\d.]+) Charges per Second"
+    ],
+    [
+      "charge_reduction",
+      "(\\d+)% reduced (?:(?:Charm|Flask) )?Charges (?:used|per use)"
+    ],
+    [
+      "charges_gained",
+      "(\\d+)% increased (?:(?:Charm|Flask) )?Charges gained"
+    ],
+    [
+      "max_charges",
+      "(\\d+)% increased maximum Charges"
+    ],
+    [
+      "charge_kill",
+      "(\\d+)% Chance to gain a charge when you kill an enemy"
+    ],
+    [
+      "duration",
+      "(\\d+)% increased Duration"
+    ],
+    [
+      "recovery",
+      "(\\d+)% increased (?:Life|Mana|Amount) Recovered"
+    ],
+    [
+      "recovery_rate",
+      "(\\d+)% increased Recovery rate"
+    ],
+    [
+      "low_recovery",
+      "(\\d+)% more Recovery if used while on Low (?:Life|Mana)"
+    ],
+    [
+      "instant",
+      "(\\d+)% of Recovery applied Instantly"
+    ],
+    [
+      "guard",
+      "Also grants (\\d+) Guard"
+    ],
+    [
+      "recover_life",
+      "Recover (\\d+) Life when Used"
+    ],
+    [
+      "recover_mana",
+      "Recover (\\d+) Mana when Used"
+    ]
+  ],
+  "fixed": {
+    "loads an additional bolt": [
+      "bolts",
+      1
+    ],
+    "instant recovery": [
+      "instant",
+      100
+    ],
+    "your strikes are holyflame boosted once every 8 seconds": [
+      "holyflame",
+      1
+    ],
+    "impales inflicted with this weapon are electrified": [
+      "electrified_impale",
+      1
+    ],
+    "culling strike against unique enemies": [
+      "culling",
+      1
+    ],
+    "warcries empower an additional attack": [
+      "warcry",
+      1
+    ],
+    "bow attacks fire an additional projectile": [
+      "projectiles",
+      1
+    ]
+  },
+  "utility": "(?:\\d+% reduced Attribute Requirements|\\d+% increased Light Radius|Gain \\d+ (?:Life|Mana) per enemy killed|Grants \\d+ Life per Enemy Hit|Gain \\d+ Life per Enemy Hit with Attacks|\\d+% reduced Duration of Bleeding on You|Generate \\d+ Glory when you kill an enemy|\\d+% reduced Movement Speed Penalty from using Skills while moving|\\+\\d+ to Stun Threshold|\\d+ to \\d+ Physical Thorns damage|\\d+% reduced (?:Ignite|Chill|Freeze|Shock|Poison) Duration on you|Gain Deflection Rating equal to \\d+% of Evasion Rating)",
+  "slots": {
+    "ring": [
+      "Ring 1",
+      "Ring 2",
+      "Ring 3"
+    ],
+    "amulet": [
+      "Amulet"
+    ],
+    "belt": [
+      "Belt"
+    ],
+    "body_armour": [
+      "Body Armour"
+    ],
+    "boots": [
+      "Boots"
+    ],
+    "gloves": [
+      "Gloves"
+    ],
+    "helmet": [
+      "Helmet"
+    ],
+    "life_flask": [
+      "Flask 1"
+    ],
+    "mana_flask": [
+      "Flask 2"
+    ],
+    "charm": [
+      "Charm 1",
+      "Charm 2",
+      "Charm 3",
+      "Charm 4",
+      "Charm 5",
+      "Charm 6"
+    ],
+    "one_hand_sword": [
+      "Weapon 1",
+      "Weapon 2"
+    ],
+    "one_hand_axe": [
+      "Weapon 1",
+      "Weapon 2"
+    ],
+    "one_hand_mace": [
+      "Weapon 1",
+      "Weapon 2"
+    ],
+    "wand": [
+      "Weapon 1",
+      "Weapon 2"
+    ],
+    "sceptre": [
+      "Weapon 1",
+      "Weapon 2"
+    ],
+    "spear": [
+      "Weapon 1",
+      "Weapon 2"
+    ],
+    "dagger": [
+      "Weapon 1",
+      "Weapon 2"
+    ],
+    "claw": [
+      "Weapon 1",
+      "Weapon 2"
+    ],
+    "flail": [
+      "Weapon 1",
+      "Weapon 2"
+    ],
+    "two_hand_sword": [
+      "Weapon 1"
+    ],
+    "two_hand_axe": [
+      "Weapon 1"
+    ],
+    "two_hand_mace": [
+      "Weapon 1"
+    ],
+    "bow": [
+      "Weapon 1"
+    ],
+    "staff": [
+      "Weapon 1"
+    ],
+    "warstaff": [
+      "Weapon 1"
+    ],
+    "quarterstaff": [
+      "Weapon 1"
+    ],
+    "crossbow": [
+      "Weapon 1"
+    ],
+    "talisman": [
+      "Weapon 1"
+    ],
+    "buckler": [
+      "Weapon 2"
+    ],
+    "shield": [
+      "Weapon 2"
+    ],
+    "focus": [
+      "Weapon 2"
+    ],
+    "quiver": [
+      "Weapon 2"
+    ],
+    "targe": [
+      "Weapon 2"
+    ],
+    "tower_shield": [
+      "Weapon 2"
+    ],
+    "crest_shield": [
+      "Weapon 2"
+    ]
+  },
+  "currencies": {
+    "Exalted Orb": "ex",
+    "Divine Orb": "div",
+    "Chaos Orb": "chaos",
+    "Regal Orb": "regal",
+    "Orb of Alchemy": "alch",
+    "Orb of Annulment": "annul",
+    "Vaal Orb": "vaal",
+    "Orb of Transmutation": "transmute",
+    "Orb of Augmentation": "aug",
+    "Artificer's Orb": "artificer",
+    "Mirror of Kalandra": "mirror",
+    "Orb of Chance": "chance",
+    "Gemcutter's Prism": "gcp",
+    "Armourer's Scrap": "scrap",
+    "Blacksmith's Whetstone": "whetstone",
+    "Glassblower's Bauble": "bauble",
+    "Arcanist's Etcher": "etcher",
+    "Lesser Jeweller's Orb": "lesser-jeweller",
+    "Greater Jeweller's Orb": "greater-jeweller",
+    "Perfect Jeweller's Orb": "perfect-jeweller",
+    "Wisdom Scroll": "wisdom",
+    "Scroll of Wisdom": "wisdom"
+  }
+}

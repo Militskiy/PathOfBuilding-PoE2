@@ -4,23 +4,23 @@ The reference evidence column names the inspected working source or synthetic te
 
 | Capability | Reference evidence | Implementation | Test | Status | Remaining gap |
 | --- | --- | --- | --- | --- | --- |
-| doctor, init | cli, store | storage | fresh home | Planned M2 | first run |
-| desktop-info, seven pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | desktop | offscreen | Planned M2–6 | new shell |
+| doctor, init | cli, store | src/storage | fresh home and doctor | Verified M2 | — |
+| desktop-info, seven pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | src/desktop | offscreen, late result | Partial M2 | remaining pages and release states in M3–6 |
 | engine | pob_engine, pob.lua, simulation, worker | src/engine, pack.rs | --engine-audit, repeated_real_comparisons | Verified M1 | distribution UI in M6 |
 | pob-release, pob-desktop | pob_release, pob_desktop, handoff.rs | updates | bad candidate | Superseded | one host and pack |
-| quick-loot | test_quick_loot | loot | eight blades | Planned M2 | league path |
-| ql, ql.ps1 | cli, ql.ps1 | shortcuts | brief and chat with file override | Planned M2 | recording defaults |
-| item | cli, items | parser | single file with base and variant | Planned M2 | identity |
-| loot-rules | loot_rules, substats | score | threshold changes | Planned M2 | port weights |
-| loot-history, loot-compare | loot_history | storage | version isolation | Planned M2 | stable IDs |
-| quick-compare | cli | storage | compare without a character | Planned M2 | league isolation |
-| loot-prices | loot_prices, valuation | evidence | spread and standout | Planned M2 | direct vs broad |
+| quick-loot | test_quick_loot | src/loot | quick, quick_bench | Verified M2 | cache refresh in M4 |
+| ql, ql.ps1 | cli, ql.ps1 | src/cli, scripts/ql.ps1 | supplied mode, report privacy | Verified M2 | — |
+| item | cli, items | src/item | English PoB, game and variants | Verified M2 | catalog joins in M4 |
+| loot-rules | loot_rules, substats | src/score | threshold changes | Verified M2 | — |
+| loot-history, loot-compare | loot_history | src/loot/history | version isolation and ID replay | Verified M2 | — |
+| quick-compare | cli | src/loot/history | directional cost reports | Verified M2 | — |
+| loot-prices | loot_prices, valuation | src/price | spread, stale, overlap, standout, scopes | Verified M2 | exchange snapshot import in M4 |
 | gear-check, simulate | simulation, test_loadout | gear | two rings | Planned M3 | real PoB |
 | character-list, characters | roster, desktop | roster | cross league | Planned M3 | roster only |
 | account-session, character-sync | account, account_session, test_character_import | account | PKCE and atomic sync | Planned M3 | live blocked |
 | character-page, Desktop response listener, log watcher | roster, pob_handoff, pob_window | account | no background login | Superseded | preserve old data |
 | builds, build-sync, sync | build_sync, store | snapshots | preview and Undo | Planned M3–5 | supplied imports |
-| market-open | trade_urls, trade.rs | trade | reject non-buyout | Planned M2 | link validation |
+| market-open | trade_urls, trade.rs | src/trade | bounded share decoding and scope | Verified M2 | browser opening by player only |
 | market-status, market-refresh | market_cache | cache | conditional retry | Planned M4 | provider coverage |
 | market-bases | market_index | market | exact levels | Planned M4 | catalog |
 | market-uniques, unique-prices | unique_prices, market_index | market | Headhunter | Planned M4 | match variants |

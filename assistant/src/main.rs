@@ -35,7 +35,11 @@ fn main() -> Result<()> {
         };
         println!("{value}");
     } else {
-        bail!("Use --self-test or engine status HOME")
+        use clap::Parser;
+        let output = pob2_optimizer::cli::Cli::parse().execute()?;
+        if !output.is_empty() {
+            println!("{output}")
+        }
     };
     Ok(())
 }

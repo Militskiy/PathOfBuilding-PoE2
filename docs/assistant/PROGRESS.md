@@ -41,3 +41,23 @@ Unchanged x64 host SHA-256 `232c041ec72eba313ee7c8ce3530a04ad776cbe6727349cf5bb0
 | 0.28.0 | 6.44 | 76.43 | 1660.45 | 375.72 | 449.50 |
 
 All figures are local medians. A batch contains three calculations. Warm values are medians of seven batches per trial. Installation staged in 188.96 ms, validated in 3785.23 ms and committed in 3.15 ms. Recovery validated in 3461.00 ms and committed in 3.65 ms. The old worker ran 10, 10, 10 batches during installation in the three trials. Each trial rejected malformed, wrongly signed, altered and intentionally broken packs, rejected an interrupted activation, reopened the previous valid selection, rolled back and preserved the original XML. Next gate is the offline league-only desktop and loot history.
+
+## 2026-12-25 · M2 · Offline drops
+
+Based on M1 `4b95f26af0ebad8e8f3269921ccae3b4279a0d22`. Implemented the egui shell, Windows history reader, direct Rust CLI, item parser, rules, trade filters, evidence, tables, history and versioned SQLite storage under assistant. Existing PoB2 code remains unchanged. Reused the reference's original artwork and the 36 item rule sets. Bundled the Exiled Exchange 2 attribution alongside the filter adapter. No external overlay or listing requests. Windows history is available only through the requested input mode. No live clipboard, sign-in or browser actions were tested.
+
+### Standards
+
+Seven findings, including advisory improvements. Require a credible item before keeping history and reject the synthetic email-shaped noise. Preserve drop and price provenance separately. Use the actual leader identity in chat, surface companion report errors and reject a malformed bare HTTPS prefix without a panic. Cache table order and use shared price expiry constants. Highest risk was unrelated history reaching storage.
+
+### Spec
+
+Seven findings. Preserve stacks in immediate summaries and keep them out of saved reports. Reprice the in-memory batch with its original identities and notes. Respect the recorded direction for cost reports. Keep desktop search queues separate from all available links. Grade jewels with their own limits. Carry the original owner and ID across replay and clear cached views when changing owner. Highest risk was substituting a same-text character drop for the explicitly selected league copy. Added regression tests.
+
+### Validation
+
+The age rules have two distinct effects. A direct, consistent sample loses medium confidence after 15 minutes. A protected item can still be flagged as an older ballpark leader for less than 24 hours, with a recheck warning. A base-only sample never values rare rolls. View prices in original units and compare full-precision equivalents when available.
+
+The Rust formatting gate, all-target check, Clippy with warnings denied and offline workspace tests passed. 24 passed, 0 failed, 1 opt-in engine endurance case previously passed in M1. Three optimized desktop checks passed with image output enabled. Reviewed startup, Quick Loot at 1280 × 828 and 900 × 660, Loot History and the ask editor. Fixed clipped age and missing glyphs, centered the editor and confirmed keyboard text filtering and late-reply rejection.
+
+Nine release CLI smoke scenarios passed on a minimal System32 PATH with a fresh home and no pack. The offline benchmark (same machine and fixture as M0, 25 trials per mode) measures through the complete Markdown table, process creation and capture included for cold runs. Seed restoration is excluded. It ran under restricted networking, with no price transport on this path. Rust cold median 98.867 ms, p95 100.410 ms. Warm median 8.535 ms, p95 9.413 ms. A separate 11-run smoke probe took about 93 ms for the version command alone. Release host SHA-256 `105da5c7b88f90ab3e56243d7726cdb14740b2fede6bede60819a9d08ba672ee`. Next gate is native consent, complete sync, Undo and real gear calculations.

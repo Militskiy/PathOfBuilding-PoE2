@@ -1,0 +1,9 @@
+Item Class: Rings
+Rarity: Rare
+Trial Band
+Iron Ring
+--------
+Item Level: 40
+--------
++19 to maximum Life
++8 to Strength

@@ -1,3 +1,13 @@
 pub mod build;
+pub mod cli;
+pub mod desktop;
 pub mod engine;
+pub mod input;
+pub mod item;
+pub mod loot;
 pub mod pack;
+pub mod price;
+pub mod report;
+pub mod score;
+pub mod storage;
+pub mod trade;
