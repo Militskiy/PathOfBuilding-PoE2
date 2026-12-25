@@ -1,6 +1,6 @@
-# V1 features and parity
+# First release of the redesigned PoB2 interface
 
-The first screen is Quick Loot. Keep these seven pages and the useful controls already present. Account linking, character selection, sync and updates belong inside the relevant pages or dialogs. Keep the upstream tree editor, gem planner, items editor, full Calcs view, configuration and trading panels out of the initial navigation.
+The fork opens on Quick Loot. Expose the local assistant's seven pages and their controls in the Rust interface. Keep account linking, character selection, sync and updates inside the relevant pages or dialogs. Preserve PoB2's tree editor, gem planner, items editor, full Calcs view, configuration and trading code for future interface work.
 
 ## Shared UI
 
@@ -35,6 +35,8 @@ Index supported uniques across categories. Preserve identity by name, base, corr
 ## 5. Crafting Bases
 
 Index the supported catalog across equipment types for item levels 60–100, with drop eligibility, base or class search, exact level filters and matching buyout links. Distinguish a catalog entry from an observed price. Keep exact-level observations, broader samples, quality and sockets identifiable. Never fill gaps with zero or nearby listings presented as exact matches.
+
+The proposed [Crafting planner](CRAFTING.md) follows this release. Crafting Bases remains a price browser.
 
 ## 6. Currency Exchange
 

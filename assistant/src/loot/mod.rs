@@ -76,7 +76,7 @@ impl Options {
     pub fn writes(&self) -> bool {
         self.record && !self.private && !self.read_only
     }
-    fn validate(&self, source: &Source) -> Result<()> {
+    pub(crate) fn validate(&self, source: &Source) -> Result<()> {
         if let Some(league) = &self.league {
             trade::league(league)?;
         }
@@ -144,6 +144,18 @@ impl Action {
         }
     }
 }
+/// Optional character-specific evidence. Quick Loot never initializes a calculator.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Assessment {
+    pub basis: String,
+    pub comparisons: BTreeMap<String, serde_json::Value>,
+    pub slot_errors: BTreeMap<String, String>,
+    pub slot: Option<String>,
+    pub score: Option<f64>,
+    pub dps_pct: Option<f64>,
+    pub snapshot: i64,
+    pub revision: i64,
+}
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Drop {
     #[serde(default)]
@@ -157,9 +169,15 @@ pub struct Drop {
     pub loot_id: Option<i64>,
     pub possible_previous_ids: Vec<i64>,
     pub identity_confirmed: bool,
+    #[serde(default)]
+    pub tracked: bool,
     pub quantity: Option<u64>,
     pub item: Option<Box<Item>>,
     pub substats: Grade,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crafting: Option<Box<crate::craft::Prospect>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub salvage: Option<crate::item::Salvage>,
     pub rule_id: String,
     pub action: Action,
     pub reason: String,
@@ -169,8 +187,18 @@ pub struct Drop {
     pub observed: i64,
     pub source: String,
     pub preference: Prefer,
+    #[serde(flatten)]
+    pub assessment: Option<Box<Assessment>>,
 }
 impl Drop {
+    pub(crate) fn guard_version(&mut self) {
+        if !self.possible_previous_ids.is_empty()
+            && matches!(self.action, Action::Disenchant | Action::Vendor)
+        {
+            self.action = Action::Review;
+            self.reason = "Possible crafted version. Compare the rolls.".into();
+        }
+    }
     pub fn value(&self, at: i64) -> Option<&Evidence> {
         self.evidence.first().filter(|e| e.visible(at))
     }
@@ -334,7 +362,7 @@ pub fn run(
         batch,
         name,
         at,
-        &crate::catalog::DropLevels::new(home),
+        &crate::catalog::LootIndex::new(home),
     )?;
     if write {
         storage::touch(&tx, &result.league, at)?;
@@ -349,7 +377,7 @@ fn evaluate(
     batch: Batch,
     name: String,
     at: i64,
-    catalog: &crate::catalog::DropLevels<'_>,
+    catalog: &crate::catalog::LootIndex<'_>,
 ) -> Result<Run> {
     let incremental =
         opt.incremental || (matches!(source, Source::History) && opt.writes() && !opt.full_history);
@@ -439,9 +467,21 @@ fn evaluate(
                 d.rarity = item.rarity.clone();
                 d.item_level = item.item_level;
                 d.substats = score::grade(&item, &rules);
+                d.salvage = item.salvage_info();
                 d.rule_id =
                     item::hash(&serde_json::to_string(&rules.get(&item.kind))?)[..12].to_owned();
-                refresh_item(db, &name, &mut d, &item, opt, at, catalog)?;
+                refresh_item(
+                    db,
+                    &name,
+                    &mut d,
+                    &item,
+                    opt,
+                    at,
+                    ItemData {
+                        catalog,
+                        rules: &rules,
+                    },
+                )?;
                 d.item = Some(item);
                 if opt.writes() && existing.is_none() {
                     d.loot_id = Some(history::insert(db, &name, &opt.owner, &d)?);
@@ -483,6 +523,10 @@ fn refresh_stack(db: &Connection, name: &str, d: &mut Drop, opt: &Options, at: i
     }
     Ok(())
 }
+struct ItemData<'a> {
+    catalog: &'a crate::catalog::LootIndex<'a>,
+    rules: &'a score::Rules,
+}
 fn refresh_item(
     db: &Connection,
     name: &str,
@@ -490,9 +534,23 @@ fn refresh_item(
     item: &Item,
     opt: &Options,
     at: i64,
-    catalog: &crate::catalog::DropLevels<'_>,
+    data: ItemData<'_>,
 ) -> Result<()> {
+    let ItemData { catalog, rules } = data;
     d.warnings.clear();
+    if matches!(item.rarity.as_str(), "Rare" | "Magic") {
+        let result = catalog
+            .connection()
+            .and_then(|index| crate::craft::assess(item, index, &d.substats, rules, None));
+        let prospect = match result {
+            Ok(v) => v,
+            Err(_) => {
+                d.warnings.push("The local catalog could not be read. Showing only the crafting checks available without it. Refresh the catalog and retry.".into());
+                crate::craft::assess(item, None, &d.substats, rules, None)?
+            }
+        };
+        d.crafting = Some(Box::new(prospect));
+    }
     d.evidence.clear();
     d.search = if opt.no_prices {
         None
@@ -514,16 +572,24 @@ fn refresh_item(
     let level = if item.rarity == "Normal" && item.item_level >= Some(70) {
         match catalog.find(&item.base) {
             Ok(level) => level,
-            Err(error) => {
+            Err(_) => {
                 d.warnings
-                    .push(format!("Catalog unavailable, check this base. {error}"));
+                    .push("Catalog unavailable. Refresh before deciding on this base.".into());
                 None
             }
         }
     } else {
         None
     };
+    d.tracked = tracked.is_some();
     decision::advise(d, item, tracked.as_deref(), at, level);
+    if matches!(d.action, Action::Disenchant | Action::Vendor)
+        && let Some(view) = &d.crafting
+        && view.promising
+    {
+        d.action = Action::Review;
+        d.reason="An eligible affix could reach the keep threshold. Check the possible rolls before spending.".into();
+    }
     Ok(())
 }
 /// Reprice the actual batch in memory. Transient rows, indices, versions and IDs survive.
@@ -539,10 +605,22 @@ pub fn reprice(home: &Path, previous: &Run, opt: &Options, at: i64) -> Result<Ru
     let tx = db.transaction()?;
     let mut run = previous.clone();
     run.at = at;
-    let catalog = crate::catalog::DropLevels::new(home);
+    let catalog = crate::catalog::LootIndex::new(home);
+    let rules = storage::rules(&tx)?;
     for d in &mut run.table {
         if let Some(item) = d.item.take() {
-            refresh_item(&tx, &run.league, d, &item, opt, at, &catalog)?;
+            refresh_item(
+                &tx,
+                &run.league,
+                d,
+                &item,
+                opt,
+                at,
+                ItemData {
+                    catalog: &catalog,
+                    rules: &rules,
+                },
+            )?;
             d.item = Some(item);
         } else {
             refresh_stack(&tx, &run.league, d, opt, at)?;
@@ -551,7 +629,7 @@ pub fn reprice(home: &Path, previous: &Run, opt: &Options, at: i64) -> Result<Ru
     tx.commit()?;
     summarize(run, opt)
 }
-fn summarize(mut run: Run, opt: &Options) -> Result<Run> {
+pub(crate) fn summarize(mut run: Run, opt: &Options) -> Result<Run> {
     let at = run.at;
     let name = run.league.clone();
     run.price_checks.clear();

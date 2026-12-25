@@ -51,22 +51,28 @@ fn read(file: &Path) -> Result<Connection> {
 pub fn require(home: &Path) -> Result<Connection> {
     open(home)?.context("No game catalog yet. Use catalog refresh or catalog index PATH.")
 }
-/// Only consulted for high item-level normal bases. A broken or missing
-/// optional index cannot block a loot check.
-pub(crate) struct DropLevels<'a> {
+/// Consulted for high-level bases and affix opportunities. A broken or
+/// missing optional index cannot block a loot check.
+pub(crate) struct LootIndex<'a> {
     home: &'a Path,
     source: std::cell::OnceCell<Result<Option<Connection>>>,
 }
-impl<'a> DropLevels<'a> {
+impl<'a> LootIndex<'a> {
     pub fn new(home: &'a Path) -> Self {
         Self {
             home,
             source: std::cell::OnceCell::new(),
         }
     }
-    pub fn find(&self, name: &str) -> Result<Option<u32>> {
+    pub fn connection(&self) -> Result<Option<&Connection>> {
         let source = self.source.get_or_init(|| open(self.home));
-        let Some(db) = source.as_ref().map_err(|e| anyhow::anyhow!("{e}"))? else {
+        source
+            .as_ref()
+            .map(Option::as_ref)
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+    pub fn find(&self, name: &str) -> Result<Option<u32>> {
+        let Some(db) = self.connection()? else {
             return Ok(None);
         };
         let level = db
@@ -146,6 +152,36 @@ pub fn bases(db: &Connection) -> Result<Vec<Base>> {
         })
     })?
     .collect::<rusqlite::Result<_>>()?)
+}
+/// Check complete word sequences against the name index. Loading all base
+/// records for each Magic item would put catalog browsing on the drop path.
+pub(crate) fn magic_base(db: &Connection, name: &str) -> Result<Option<String>> {
+    let words = name.split_whitespace().collect::<Vec<_>>();
+    if words.is_empty() || words.len() > 32 {
+        return Ok(None);
+    }
+    let mut candidates = Vec::new();
+    for i in 0..words.len() {
+        for j in i + 1..=words.len() {
+            candidates.push(words[i..j].join(" "));
+        }
+    }
+    let params = std::iter::repeat_n("?", candidates.len())
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut q=db.prepare_cached(&format!("SELECT DISTINCT r.name FROM records r JOIN pools p ON p.base=r.id
+        WHERE r.kind='base' AND r.name IN ({params}) AND coalesce(json_extract(r.data,'$.release_state'),'released')='released'
+        ORDER BY length(r.name) DESC, r.name LIMIT 2"))?;
+    let result = q
+        .query_map(rusqlite::params_from_iter(candidates), |r| {
+            r.get::<_, String>(0)
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    ensure!(
+        !matches!(result.as_slice(), [a,b] if a.chars().count()==b.chars().count()),
+        "Ambiguous Magic base"
+    );
+    Ok(result.into_iter().next())
 }
 pub fn uniques(db: &Connection) -> Result<Vec<(String, String)>> {
     let mut q = db.prepare(

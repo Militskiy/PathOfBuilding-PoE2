@@ -2,6 +2,9 @@
 mod characters;
 mod drops;
 mod market;
+mod plans;
+mod profiles;
+mod stash;
 use crate::catalog;
 use crate::{input::WindowsHistory, storage};
 use anyhow::Result;
@@ -33,6 +36,8 @@ pub struct Cli {
 pub enum Command {
     /// Check local storage without opening an account or calculator.
     Doctor,
+    /// Preview a legacy snapshot or explicitly apply a verified backup.
+    Migrate(crate::migration::Command),
     Init,
     /// Update the public game catalog or index a local seven-file RePoE snapshot.
     Catalog {
@@ -54,16 +59,29 @@ pub enum Command {
     },
     DesktopInfo,
     /// Saved summaries in a single league or across all leagues.
-    #[command(visible_aliases=["character-list","builds"])]
+    #[command(visible_alias = "character-list")]
     Characters(characters::Characters),
+    /// List local XML exports in an explicit folder or the assistant imports folder.
+    Builds {
+        #[arg(long)]
+        folder: Option<PathBuf>,
+    },
+    /// Save a local browser bookmark from standard input, or remove it.
+    CharacterPage(characters::Page),
     AccountSession(characters::Session),
     CharacterSync(characters::Sync),
     Sync(characters::FileBuild),
     BuildSync(characters::BuildSync),
     Simulate(characters::Sim),
     GearCheck(characters::Check),
+    /// Compare one addition with current gear, owned copies and original asks.
+    Craft(Box<plans::Craft>),
+    /// Order changes by requirements and budget on disposable builds.
+    Progress(Box<plans::Progress>),
     /// Check English copies once, with no calculator or login.
     QuickLoot(drops::Quick),
+    /// Assess a batch against one saved character and its editable goals.
+    Loot(Box<drops::Loot>),
     /// Brief Quick Loot. Defaults to one history read and local recording.
     Ql(drops::Quick),
     Item(drops::ItemArgs),
@@ -78,6 +96,12 @@ pub enum Command {
     LootPrices(drops::Sample),
     #[command(flatten)]
     Market(market::Command),
+    #[command(flatten)]
+    Inventory(stash::Command),
+    #[command(flatten)]
+    Profiles(profiles::Command),
+    #[command(flatten)]
+    Plans(Box<plans::Command>),
     /// Open a verified Instant Buyout share in the system browser.
     MarketOpen {
         #[arg(long)]
@@ -144,12 +168,20 @@ impl Cli {
                 json_text(&entries)
             }
             Command::Characters(args) => args.call(&home),
+            Command::Builds { folder } => {
+                json_text(&characters::exports(&home, folder.as_deref())?)
+            }
+            Command::CharacterPage(args) => args.call(&home),
             Command::AccountSession(args) => args.call(&home),
             Command::CharacterSync(args) => args.call(&home, at),
             Command::Sync(args) => args.call(&home, at),
             Command::BuildSync(args) => args.call(&home, at),
             Command::Simulate(args) => args.call(&home),
+            Command::Migrate(args) => json_text(&args.run(&home)?),
             Command::GearCheck(args) => args.call(&home, at),
+            Command::Craft(args) => args.call(&home, at),
+            Command::Progress(args) => args.call(&home, at),
+            Command::Loot(args) => args.call(&home, &mut WindowsHistory, at, after),
             Command::QuickLoot(args) => {
                 args.call(&home, &mut WindowsHistory, self.desktop, false, at, after)
             }
@@ -162,6 +194,9 @@ impl Cli {
             Command::LootRules(args) => args.call(&home),
             Command::QuickCompare(args) => args.call(&home, "", at),
             Command::LootCompare { character, options } => options.call(&home, &character, at),
+            Command::Plans(command) => command.call(&home, at),
+            Command::Profiles(command) => command.call(&home, at),
+            Command::Inventory(command) => command.call(&home, at, &mut WindowsHistory),
             Command::Market(command) => command.call(&home, self.desktop, at),
             Command::MarketOpen { league, url } => {
                 crate::trade::open(&url, &league)?;

@@ -1,5 +1,7 @@
 //! Build preview, optimistic commit and one-step undo. The network and calculator
 //! never run with a SQLite transaction open.
+pub mod bookmark;
+pub mod edits;
 mod verify;
 use crate::{
     account::{Account, Character, Member},
@@ -19,6 +21,7 @@ pub enum Origin {
     Local,
     Synthetic,
     Legacy,
+    Manual,
 }
 impl Origin {
     pub fn label(&self) -> &'static str {
@@ -27,6 +30,7 @@ impl Origin {
             Self::Local => "Local build",
             Self::Synthetic => "Synthetic fixture",
             Self::Legacy => "Legacy copy",
+            Self::Manual => "Player notes",
         }
     }
 }
@@ -48,6 +52,9 @@ pub struct Snapshot {
     pub body: Body,
     pub undo: bool,
     pub manual: build::Changes,
+    pub reported: BTreeMap<String, edits::Report>,
+    pub duplicate_slots: BTreeMap<String, String>,
+    pub level_report: Option<edits::Level>,
     pub conflicts: Vec<String>,
 }
 #[derive(Clone, Debug, Serialize)]
@@ -61,6 +68,8 @@ pub struct Summary {
     pub class: String,
     pub skill: String,
     pub main_group: Option<usize>,
+    /// Optional comparison preference scoped to the imported primary skill.
+    pub preferred_group: Option<usize>,
     pub skills: Vec<build::Skill>,
     pub weapon_set: u32,
     pub linked: bool,
@@ -82,22 +91,46 @@ impl Snapshot {
             } else {
                 layout.class.clone()
             },
-            level: layout.level,
+            level: self.level_report.as_ref().map_or(layout.level, |r| r.level),
             skill: layout
                 .main_skill()
                 .map(|s| s.name.clone())
                 .unwrap_or_default(),
             main_group: layout.main_skill().map(|s| s.group),
+            preferred_group: None,
             skills: layout.skills,
             weapon_set: layout.weapon_set,
             linked: self.body.origin == Origin::Official && self.body.link.is_some(),
             undo: self.undo,
-            warnings: self.body.warnings.clone(),
+            warnings: self.warnings(),
             conflicts: self.conflicts.clone(),
         })
     }
+    pub fn warnings(&self) -> Vec<String> {
+        let mut warnings = self.body.warnings.clone();
+        if let Some(level) = &self.level_report {
+            warnings.push(if level.conflict {
+                format!(
+                    "Reported level {} conflicts with the latest import",
+                    level.level
+                )
+            } else {
+                format!("Includes your reported level of {}", level.level)
+            });
+        }
+        if !self.duplicate_slots.is_empty() {
+            warnings
+                .push("A reported item moved in the import. Duplicate copies were excluded.".into())
+        }
+        warnings
+    }
     pub fn current_xml(&self) -> Result<String> {
-        build::variant(&self.body.xml, &self.manual, None, None)
+        build::variant(
+            &self.body.xml,
+            &self.manual,
+            None,
+            self.level_report.as_ref().map(|r| r.level),
+        )
     }
 }
 pub fn check_key(league: &str, name: &str) -> Result<()> {
@@ -123,39 +156,49 @@ pub fn get(db: &Connection, league: &str, name: &str) -> Result<Option<Snapshot>
             "Saved character identity mismatch"
         );
     }
-    let mut statement = db.prepare(
-        "SELECT slot,raw,conflict FROM manual_items WHERE league=? AND name=? ORDER BY slot",
-    )?;
-    let mut rows = statement.query(params![league, name])?;
-    let mut manual = BTreeMap::new();
-    let mut conflicts = vec![];
-    while let Some(row) = rows.next()? {
-        let slot: String = row.get(0)?;
-        if row.get(2)? {
-            conflicts.push(slot.clone())
-        }
-        manual.insert(slot, row.get(1)?);
-    }
-    Ok(Some(Snapshot {
-        league: league.to_owned(),
-        name,
-        revision,
-        synced,
-        body,
-        undo,
-        manual,
-        conflicts,
-    }))
+    Ok(Some(edits::load(
+        db,
+        Snapshot {
+            league: league.into(),
+            name,
+            revision,
+            synced,
+            body,
+            undo,
+            manual: Default::default(),
+            conflicts: vec![],
+            duplicate_slots: Default::default(),
+            level_report: None,
+            reported: Default::default(),
+        },
+    )?))
 }
 pub fn require(db: &Connection, league: &str, name: &str) -> Result<Snapshot> {
     get(db, league, name)?.context("No saved character with this name in the selected league")
 }
 pub fn list(db: &Connection, league: &str) -> Result<Vec<Summary>> {
     crate::trade::league(league)?;
+    type Preferences = BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>;
+    let preferred: Preferences = storage::load(db, "desktop-skills")?.unwrap_or_default();
     let mut stmt =
         db.prepare("SELECT name FROM builds WHERE league=? ORDER BY synced DESC,name")?;
     stmt.query_map([league], |r| r.get::<_, String>(0))?
-        .map(|name| require(db, league, &name?)?.summary())
+        .map(|name| {
+            let mut s = require(db, league, &name?)?.summary()?;
+            if let Some(choice) = preferred
+                .get(league)
+                .and_then(|names| names.get(&s.name))
+                .and_then(|skills| skills.get(&s.skill))
+            {
+                let mut matches = s.skills.iter().filter(|v| v.name == *choice);
+                if let Some(v) = matches.next()
+                    && matches.next().is_none()
+                {
+                    s.preferred_group = Some(v.group);
+                }
+            }
+            Ok(s)
+        })
         .collect()
 }
 #[derive(Clone, Debug)]
@@ -178,6 +221,9 @@ impl Preview {
             body: self.body.clone(),
             undo: self.previous > 0,
             manual: BTreeMap::new(),
+            reported: BTreeMap::new(),
+            duplicate_slots: BTreeMap::new(),
+            level_report: None,
             conflicts: vec![],
         }
         .summary()
@@ -254,7 +300,7 @@ pub fn local(
     let (xml, totals) = if let Some(engine) = worker {
         let pinned = build::variant(xml, &build::Changes::new(), None, None)?;
         let saved = engine.round_trip(&pinned)?;
-        let pair = engine.calculate(vec![pinned, saved.clone()])?;
+        let pair = engine.inspect(vec![pinned, saved.clone()])?;
         ensure!(
             pair[0].equivalent(&pair[1]) && layout.level == pair[1].level,
             "The local build did not survive a save and reload"
@@ -342,7 +388,7 @@ fn stage(
     let mut warnings = vec![];
     let xml = verify::restore(previous, &xml, &mut warnings)?;
     let saved = worker.round_trip(&xml)?;
-    let pair = worker.calculate(vec![xml.clone(), saved.clone()])?;
+    let pair = worker.inspect(vec![xml.clone(), saved.clone()])?;
     ensure!(
         pair[0].equivalent(&pair[1]),
         "The imported calculation changed on reload"
@@ -402,23 +448,28 @@ pub struct Saved {
     pub snapshot: Snapshot,
     pub duplicate: bool,
 }
-fn reconcile(db: &Connection, league: &str, name: &str, xml: &str) -> Result<()> {
-    let gear = Layout::from_xml(xml)?;
-    let mut statement =
-        db.prepare("SELECT slot,raw,previous FROM manual_items WHERE league=? AND name=?")?;
-    let mut rows = statement.query(params![league, name])?;
-    while let Some(row) = rows.next()? {
-        let slot: String = row.get(0)?;
-        let manual: Option<String> = row.get(1)?;
-        let before: Option<String> = row.get(2)?;
-        let current = gear.slot(&slot);
-        let conflict = manual.as_ref() != current && before.as_ref() != current;
-        db.execute(
-            "UPDATE manual_items SET conflict=? WHERE league=? AND name=? AND slot=?",
-            params![conflict, league, name, slot],
-        )?;
+pub fn valid_slot(slot: &str, layout: &Layout) -> bool {
+    if layout.jewel_slots.contains(slot) {
+        return true;
     }
-    Ok(())
+    let suffix = crate::profiles::weapon_suffix(layout.weapon_set);
+    if slot.starts_with("Weapon ") {
+        return matches!(slot.strip_suffix(suffix), Some("Weapon 1" | "Weapon 2"));
+    }
+    matches!(
+        slot,
+        "Ring 1"
+            | "Ring 2"
+            | "Boots"
+            | "Gloves"
+            | "Body Armour"
+            | "Helmet"
+            | "Amulet"
+            | "Belt"
+            | "Flask 1"
+            | "Flask 2"
+            | "Charm 1"
+    ) || layout.slot(slot).is_some()
 }
 pub fn commit(
     db: &mut Connection,
@@ -452,7 +503,16 @@ pub fn commit(
         let body = serde_json::to_string(&preview.body)?;
         tx.execute("INSERT INTO builds(league,name,revision,synced,body) VALUES(?1,?2,1,?3,?4)
             ON CONFLICT(league,name) DO UPDATE SET revision=builds.revision+1,undo=builds.body,undo_at=builds.synced,synced=excluded.synced,body=excluded.body",params![league,name,at,body])?;
-        reconcile(&tx, league, name, &preview.body.xml)?;
+        if let Some(previous) = &old {
+            edits::attach_legacy(
+                &tx,
+                league,
+                name,
+                &Layout::from_xml(&previous.body.xml)?.item_set,
+            )?;
+        }
+        edits::reconcile(&tx, league, name, &preview.body, at)?;
+        edits::log_import(&tx, league, name, old.as_ref(), &preview.body, at)?;
     }
     storage::touch(&tx, league, at)?;
     let snapshot = require(&tx, league, name)?;
@@ -482,8 +542,19 @@ pub fn undo(
 ) -> Result<Snapshot> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     ensure!(tx.execute("UPDATE builds SET body=undo,synced=undo_at,revision=revision+1,undo=NULL,undo_at=NULL WHERE league=? AND name=? AND revision=? AND undo IS NOT NULL",params![league,name,revision])?==1,"No matching undo point. Refresh this character first.");
-    let before = require(&tx, league, name)?;
-    reconcile(&tx, league, name, &before.body.xml)?;
+    let at = storage::now();
+    if !crate::migration::undo::restore(&tx, league, name, revision)? {
+        let before = require(&tx, league, name)?;
+        edits::undo_reports(&tx, league, name, &before.body)?;
+    }
+    edits::record(
+        &tx,
+        league,
+        name,
+        at,
+        "undo",
+        serde_json::json!({"revision":revision}),
+    )?;
     let out = require(&tx, league, name)?;
     ticket.with_current(|| Ok(tx.commit()?))?;
     Ok(out)
@@ -496,30 +567,17 @@ pub fn report(
     at: i64,
 ) -> Result<Snapshot> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let gear = Layout::from_xml(&s.body.xml)?;
-    ensure!(
-        tx.execute(
-            "UPDATE builds SET revision=revision+1 WHERE league=? AND name=? AND revision=?",
-            params![s.league, s.name, s.revision]
-        )? == 1,
-        "The saved character changed during this edit"
-    );
-    if let Some(raw) = replacement {
-        ensure!(
-            slot.len() <= 100 && !slot.trim().is_empty() && !slot.chars().any(char::is_control),
-            "Invalid slot"
-        );
-        if let Some(text) = raw {
-            crate::item::Item::parse(text)?;
-        }
-        tx.execute("INSERT INTO manual_items(league,name,slot,raw,previous,reported,conflict) VALUES(?,?,?,?,?,?,0) ON CONFLICT(league,name,slot) DO UPDATE SET raw=excluded.raw,previous=excluded.previous,reported=excluded.reported,conflict=0",params![s.league,s.name,slot,raw,gear.slot(slot),at])?;
-    } else {
-        tx.execute(
-            "DELETE FROM manual_items WHERE league=? AND name=? AND slot=?",
-            params![s.league, s.name, slot],
-        )?;
-    }
-    let out = require(&tx, &s.league, &s.name)?;
+    let out = edits::apply(
+        &tx,
+        s,
+        edits::Edit {
+            slot,
+            replacement,
+            source: "manual",
+            receipt: None,
+        },
+        at,
+    )?;
     tx.commit()?;
     Ok(out)
 }

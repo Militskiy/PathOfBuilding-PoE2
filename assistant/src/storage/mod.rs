@@ -16,6 +16,11 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema.sql"),
     include_str!("builds.sql"),
     include_str!("market.sql"),
+    include_str!("stash.sql"),
+    include_str!("profiles.sql"),
+    include_str!("plans.sql"),
+    include_str!("migration.sql"),
+    include_str!("confirmations.sql"),
 ];
 pub fn default_home() -> Result<PathBuf> {
     Ok(PathBuf::from(
@@ -49,6 +54,12 @@ pub fn age(seconds: i64) -> String {
     }
 }
 fn initialize(db: &mut Connection, write: bool) -> Result<()> {
+    use caseless::Caseless;
+    db.create_collation("STASH_CASE", |a, b| {
+        a.chars()
+            .default_case_fold()
+            .cmp(b.chars().default_case_fold())
+    })?;
     db.busy_timeout(Duration::from_secs(5))?;
     db.execute_batch(
         "PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;",

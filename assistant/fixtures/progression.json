@@ -1,0 +1,5 @@
+{
+  "gems": [{"level": 3, "price": {"ex": 2}}],
+  "supports": [{"name": "Rapid Attacks I", "owned": true}],
+  "passives": [{"id": 1140, "attribute": "intelligence"}]
+}

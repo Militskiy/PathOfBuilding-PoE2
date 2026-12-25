@@ -1,4 +1,6 @@
-# Native GGG integration
+# Character sync in the PoB2 fork
+
+The redesign brings PoB2's existing character workflow into the fork's Rust interface. Start with `src/Classes/PoEAPI.lua` for the roster and character responses and `src/Classes/ImportTab.lua` for build import. Preserve the Lua importer and the way PoB2 reads and saves builds.
 
 ## What the player sees
 
@@ -6,17 +8,17 @@
 
 After linking, **Sync character** refreshes the selected build in one action while authorization is valid. Show the last successful snapshot, any unresolved conflicts and one Undo action. If consent has expired, explain why reauthorization is needed. A saved build stays usable offline.
 
-Rust handles authorization, HTTP, token lifecycle, roster, validation, persistence and errors. The local Lua engine handles import and calculations. Remove the dependency on PoB2 Desktop, shared download files, watching a second application, clipboard codes, browser profile pages and manual XML saves. No account credentials go through Lua.
+Rust handles authorization, HTTP, token lifecycle, roster selection, validation, persistence and errors. Pass the validated character directly to the fork's Lua importer for calculations. Complete this workflow in one installation without shared download files, window monitoring, pasted codes or manual XML saves. Keep account credentials out of Lua.
 
-## Access and consent
+## Native sign-in
 
-Check [GGG's developer guidelines](https://www.pathofexile.com/developer/docs), [authorization guide](https://www.pathofexile.com/developer/docs/authorization) and [API reference](https://www.pathofexile.com/developer/docs/reference) before implementation and again before release. Record the date, supported resources and required scopes. The last review found new applications paused and one product allowed per registration.
+Use the [OAuth protocol reference](https://www.pathofexile.com/developer/docs/authorization) for the sign-in flow and the [character API reference](https://www.pathofexile.com/developer/docs/reference#characters-list) for response fields. Test the mapping against the PoB2 revision bundled with the fork.
 
-Use a public desktop client authorized to cover this product. A fork's license and GitHub ancestry alone do not establish that coverage. Keep the upstream OAuth entry point out of the new application. Never copy a different product's client identity, settings, cookies or tokens. Inspect the fork's `src/Classes/PoEAPI.lua` and `src/Classes/ImportTab.lua` for response formats and import behavior.
+Use the public OAuth client configuration authorized for this fork. Keep the player in control of sign-in. Never import another installation's credentials, cookies, settings or tokens.
 
-If authorized configuration is absent, implement the complete Rust flow with a local mock transport and synthetic responses. Show a clear unavailable state for live linking. Keep tests and demo accounts separate from real accounts. Continue the other milestones. Mark the live test blocked until authorization is available. Never invent credentials or describe a fixture as server data.
+If client configuration is missing, test the full flow with local synthetic responses. Keep saved builds usable offline, show that live linking is unavailable and continue the other milestones. Record fixture results separately from live verification.
 
-1. Request only `account:characters` for roster and character reads. Register the application identifier, contact and permitted loopback callback. Send GGG's required identifying User-Agent. No client secret belongs in a desktop build.
+1. Request only `account:characters` for roster and character reads. Load the client identifier, contact and loopback callback from configuration. Send an identifying User-Agent. Keep client secrets out of the desktop build.
 2. On the player's sign-in action, use authorization code with S256 PKCE, a fresh cryptographically random verifier and state, and a short-lived listener bound to loopback. Use a maintained OAuth library. Check the exact callback host, path, state and single-use code. Close on success, error, cancellation or timeout. Redact URLs containing secrets.
 3. Use trusted OS authorization or the system browser for GGG consent as described in [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252.html#section-4.1). Return directly to the app. No embedded password form, copied authorization code or background login. If no external consent surface is allowed, stay offline until an approved OS flow exists.
 4. Send tokens only to the intended official HTTPS endpoint. Enforce timeouts, response size limits, redirect restrictions and scope checks. Respect rate-limit headers and `Retry-After`. Deduplicate concurrent refreshes. Handle denied consent, 401, 403, 429, network loss and malformed responses without retry loops.

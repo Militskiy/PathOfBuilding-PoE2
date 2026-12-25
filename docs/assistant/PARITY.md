@@ -18,8 +18,10 @@ The reference evidence column names the inspected working source or synthetic te
 | gear-check, simulate | simulation, test_loadout | gear | calculator, characters | Verified M3 | unsupported modifiers flagged |
 | character-list, characters | roster, desktop | account and snapshots | cross-league and roster-only tests | Verified M3 | local summaries by default |
 | account-session, character-sync | account, account_session, test_character_import | account and snapshots | synthetic PKCE and signed calculator | Verified synthetic M3 | live sign-in excluded |
-| character-page, Desktop response listener, log watcher | roster, pob_handoff, pob_window | account | no background login | Superseded | preserve old data |
-| builds, build-sync, sync | build_sync, store | snapshots | preview receipt and atomic Undo | Verified M3 | local XML and build codes, no external app discovery |
+| character-page | roster | snapshots/bookmark | console, migration | Verified M5 | local validated shortcut only |
+| Desktop response listener, log watcher, follow, sync-received | pob_handoff, pob_window, build_sync | account | no background login | Superseded | preserved local data |
+| builds | saved_builds | cli/characters | console | Verified M5 | explicit folder or assistant imports only |
+| build-sync, sync | build_sync, store | snapshots | preview receipt, atomic Undo, console | Verified M3, M5 | local XML and build codes, no external app discovery |
 | market-open | trade_urls, trade.rs | src/trade | bounded share decoding and scope | Verified M2 | browser opening by player only |
 | market-status, market-refresh | market_cache | cache | conditional retry | Verified synthetic M4 | live economy categories require an operator relay |
 | market-bases | market_index | market | exact levels | Verified M4 | catalog download or local index |
@@ -27,18 +29,18 @@ The reference evidence column names the inspected working source or synthetic te
 | market-exchange, market-quote | test_exchange | exchange | midpoint expiry | Verified M4 | no live bids assumed |
 | rates, rates-refresh | rate_cache | exchange | historical digest | Verified synthetic M4 | no live rate requests |
 | catalog, lookup, affixes | catalog, affixes, sources | catalog | item eligibility | Verified M4 | catalog data stays local |
-| start, show, history | store | profiles | saved revision | Planned M5 | state |
-| equip, level, rune | store, daily-updates | profiles | manual conflicts | Planned M5 | reconciliation |
-| profile, analyze | analysis, build-analysis | analysis | isolated probes | Planned M5 | profile weights |
-| stash import, list, review, accept, discard, remove | stash_cli, vision, stash | stash | pending entries | Planned M5 | image review |
-| owned, currency | stash, purchases | economy | separate tabs | Planned M5 | known balances |
-| purchase, purchases | purchases | economy | explicit spend | Planned M5 | receipts |
-| loot | loot, loot_history | loot | character versions | Planned M5 | separate history |
-| trade-plan, search, offer | assisted, market_queue, trade_links | plans | buyout queues | Planned M5 | recheck |
-| rank, optimize, loadout | optimizer, runes, test_loadout | optimizer | 17 offers | Planned M5 | exhaustive cost |
-| craft | crafting, recipes | crafting | full rare | Planned M5 | material costs |
-| progress | progress, progress_sim, progress.lua | progression | 65 to 75 | Planned M5 | prerequisites |
-| Migration | store, build_sync, desktop, providers | migration | WAL and replay | Planned M5 | opt-in backup |
+| start, show, history | store | profiles | profiles, console | Verified M5 | partial notes remain unmeasured |
+| equip, level, rune | store, daily-updates | snapshots/edits, runes | profiles, console | Verified M5 | confirmation stays set-specific |
+| profile, analyze | analysis, build-analysis | analysis, profiles | profiles, calculator | Verified M5 | measured probes require the pack |
+| stash import, list, review, accept, discard, remove | stash_cli, vision, stash | stash | stash, console, synthetic Windows OCR | Verified M5 | unknown cells require review |
+| owned, currency | stash, purchases | optimizer/inventory, stash | optimizer, console | Verified M5 | only accepted balances count |
+| purchase, purchases | purchases | purchases, money | profiles, plans, console | Verified M5 | explicit payments only |
+| loot | loot, loot_history | character_loot | optimizer, console | Verified M5 | character-specific history |
+| trade-plan, search, offer | assisted, market_queue, trade_links | plans | plans, optimizer, console | Verified M5 | live stock requires recheck |
+| rank, optimize, loadout | optimizer, runes, test_loadout | optimizer | optimizer, calculator | Verified M5 | measured or explicitly estimated |
+| craft | crafting, recipes | craft | crafting, calculator | Verified M5 | limited to supported methods, unknown odds |
+| progress | progress, progress_sim, progress.lua | progression, engine/bridge.lua | progression, calculator | Verified M5 | bounded disposable plan |
+| migrate | store, build_sync, desktop, providers | migration | migration tests, original Python fixture | Verified synthetic M5 | real migration requires explicit request |
 | Windows distribution | Build-Desktop, package_desktop | release | clean extraction | Planned M6 | isolated PATH |
 
 ## Reference boundaries

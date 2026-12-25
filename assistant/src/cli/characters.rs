@@ -74,7 +74,7 @@ impl Who {
 pub struct FileBuild {
     #[command(flatten)]
     pub who: Who,
-    pub build: PathBuf,
+    pub build: Option<PathBuf>,
     #[arg(long)]
     pub new_only: bool,
     #[arg(long)]
@@ -161,7 +161,24 @@ fn local_preview(
 }
 impl FileBuild {
     pub fn call(self, home: &Path, now: i64) -> Result<String> {
-        let mut xml = decode(&input::read_text(&self.build, 12_000_000)?)?;
+        let path = if let Some(path) = self.build {
+            path
+        } else {
+            let mut matching = exports(home, None)?.into_iter().filter(|p| {
+                p.file_stem()
+                    .and_then(|v| v.to_str())
+                    .is_some_and(|v| caseless::default_caseless_match_str(v, &self.who.character))
+            });
+            let one = matching
+                .next()
+                .context("No matching export in imports. Specify an XML file.")?;
+            ensure!(
+                matching.next().is_none(),
+                "Multiple matching exports. Specify one file."
+            );
+            one
+        };
+        let mut xml = decode(&input::read_text(&path, 12_000_000)?)?;
         if let Some(set) = self.set {
             let mut doc = build::parse(&xml)?;
             let items = doc.get_mut_child("Items").unwrap();
@@ -372,6 +389,10 @@ pub struct Sim {
 impl Sim {
     pub fn call(self, home: &Path) -> Result<String> {
         let saved = self.who.read(home)?;
+        ensure!(
+            saved.body.origin != snapshots::Origin::Manual,
+            "Sync a complete character before simulating"
+        );
         let xml = build::variant(
             &saved.current_xml()?,
             &build::Changes::new(),
@@ -409,4 +430,81 @@ impl Check {
         }
         json_text(&result)
     }
+}
+
+#[derive(Debug, Args)]
+#[command(group=clap::ArgGroup::new("bookmark").required(true).args(["stdin","clear"])) ]
+pub struct Page {
+    #[command(flatten)]
+    who: Who,
+    #[arg(long)]
+    stdin: bool,
+    #[arg(long)]
+    clear: bool,
+}
+impl Page {
+    pub fn call(self, home: &Path) -> Result<String> {
+        let mut text = String::new();
+        if self.stdin {
+            std::io::stdin().take(2049).read_to_string(&mut text)?;
+            ensure!(text.len() <= 2048, "The bookmark is too long");
+        }
+        let mut db = storage::open(home, true)?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        snapshots::bookmark::set(
+            &tx,
+            &self.who.league,
+            &self.who.character,
+            self.stdin.then(|| text.trim()),
+        )?;
+        tx.commit()?;
+        json_text(&json!({"saved":!self.clear}))
+    }
+}
+/// Inventory only. Never search an installed application, read settings, or
+/// follow directory junctions. Only sync opens one selected XML export.
+pub(super) fn exports(home: &Path, folder: Option<&Path>) -> Result<Vec<PathBuf>> {
+    let base = home.join("imports");
+    let start = folder.unwrap_or(&base);
+    if folder.is_none() && !start.try_exists()? {
+        return Ok(vec![]);
+    }
+    let start = std::path::absolute(start)?;
+    let mut paths = Vec::new();
+    let mut pending = vec![start.clone()];
+    let mut seen = 0_u32;
+    while let Some(path) = pending.pop() {
+        seen += 1;
+        ensure!(seen <= 100_000, "Choose a smaller folder of XML exports");
+        let meta = std::fs::symlink_metadata(&path)?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if meta.file_attributes() & 0x400 != 0 {
+                continue;
+            }
+        }
+        if meta.is_dir() {
+            for entry in std::fs::read_dir(path)? {
+                ensure!(
+                    pending.len() < 100_000,
+                    "Choose a smaller folder of XML exports"
+                );
+                pending.push(entry?.path());
+            }
+        } else if path == start {
+            bail!("Choose a folder for builds, or supply an export to sync");
+        } else if meta.is_file()
+            && path
+                .extension()
+                .is_some_and(|s| s.eq_ignore_ascii_case("xml"))
+        {
+            paths.push(path)
+        }
+    }
+    paths.sort();
+    Ok(paths)
 }

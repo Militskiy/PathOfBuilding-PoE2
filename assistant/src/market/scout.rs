@@ -129,6 +129,24 @@ pub(crate) fn update(
             Err(e) => bail!("Rate refresh failed. {e}. No valid cache for this league."),
         }
     }
+    summarize(league, unit, at, cached, status, warnings)
+}
+pub(crate) fn offline(db: &Connection, league: &str, unit: &str, at: i64) -> Result<Rates> {
+    http::valid_league(league)?;
+    ensure!(
+        ORBS.iter().any(|r| r.1 == unit),
+        "Use ex, chaos or div for cached rates"
+    );
+    summarize(league, unit, at, read(db, league, at)?, "offline", vec![])
+}
+fn summarize(
+    league: &str,
+    unit: &str,
+    at: i64,
+    cached: Option<(i64, Reference)>,
+    status: &str,
+    mut warnings: Vec<String>,
+) -> Result<Rates> {
     let (observed, prices) = cached.context("No reference rates saved for this league")?;
     let rates_stale = at - observed >= BALLPARK;
     if rates_stale {

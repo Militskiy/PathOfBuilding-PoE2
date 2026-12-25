@@ -53,7 +53,11 @@ impl Form {
     fn pick(&mut self) {
         self.skill = self
             .current()
-            .and_then(|s| s.skills.iter().find(|v| Some(v.group) == s.main_group))
+            .and_then(|s| {
+                s.skills
+                    .iter()
+                    .find(|v| Some(v.group) == s.preferred_group.or(s.main_group))
+            })
             .map(|s| format!("#{}", s.group))
             .unwrap_or_default();
         self.compared.clear()
@@ -186,6 +190,11 @@ impl Assistant {
                     self.change_market(ctx, s.league.clone());
                     self.upgrade.selected = false;
                 }
+                let s = summaries
+                    .iter()
+                    .find(|saved| saved.name == s.name && saved.revision == s.revision)
+                    .cloned()
+                    .unwrap_or(s);
                 self.upgrade.summaries = summaries;
                 self.upgrade.summaries.retain(|v| v.name != s.name);
                 self.upgrade.name = s.name.clone();

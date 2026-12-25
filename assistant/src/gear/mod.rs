@@ -37,11 +37,7 @@ pub fn positions(item: &Item, layout: &Layout) -> Vec<String> {
     });
     for name in &mut list {
         if name.starts_with("Weapon ") {
-            name.push_str(match layout.weapon_set {
-                2 => " Swap",
-                3 => " Set 3",
-                _ => "",
-            })
+            name.push_str(crate::profiles::weapon_suffix(layout.weapon_set))
         }
     }
     list
@@ -99,6 +95,7 @@ pub struct ResultRow {
     pub added: item::Stats,
     pub lost: Vec<String>,
     pub unmet: Vec<String>,
+    pub planned_unmet: Vec<String>,
     pub warnings: Vec<String>,
     pub excluded: Option<String>,
     pub comparable_dps: bool,
@@ -218,6 +215,36 @@ pub fn requirements(changes: &Changes, level: u32, stats: Option<&Stats>) -> Vec
     }
     unmet.into_iter().collect()
 }
+/// A swap can make a different item illegal even when the calculator
+/// returns no aggregate requirement. Check the printed requirements of
+/// active items against precisely the variant whose stats will be scored.
+fn active_requirements(
+    layout: &Layout,
+    changes: &Changes,
+    original: Option<&Stats>,
+    result: Option<&Stats>,
+) -> Vec<String> {
+    let mut active = changes.clone();
+    let mut failures = vec![];
+    if let Some(stats) = result {
+        for (slot, text) in &layout.gear {
+            if changes.contains_key(slot) {
+                continue;
+            }
+            if stats.active_slots.contains_key(slot) {
+                active.insert(slot.clone(), Some(text.clone()));
+            } else if original.is_some_and(|s| s.active_slots.contains_key(slot)) {
+                active.insert(slot.clone(), Some(text.clone()));
+                failures.push(format!("Replacement disables unchanged {slot}"));
+            }
+        }
+        if stats.stat("spirit_unreserved").is_some_and(|v| v < 0.) {
+            failures.push("Insufficient Spirit".into());
+        }
+    }
+    failures.extend(requirements(&active, layout.level, result));
+    failures
+}
 fn lost_effects(before: &Changes, after: &Changes) -> Vec<String> {
     let mut lost = vec![];
     for (slot, raw) in before {
@@ -326,7 +353,7 @@ pub fn calculate(worker: &mut Worker, xmls: &[String]) -> Vec<Result<Stats, Stri
     first.extend(calculate(worker, b));
     first
 }
-fn validate_swap(stats: &Stats, scenario: &Scenario) -> Option<String> {
+pub(crate) fn validate_swap(stats: &Stats, scenario: &Scenario) -> Option<String> {
     for (slot, raw) in &scenario.changes {
         if let Some(text) = raw {
             let Ok(item) = Item::parse(text) else {
@@ -409,6 +436,9 @@ pub fn evaluate(
             let actual = rows[0]
                 .as_ref()
                 .map_err(|s| anyhow::anyhow!("{s} Try Stats only."))?;
+            if !block.is_empty() {
+                w.verify_control(&xml, actual)?;
+            }
             if out.actual.is_none() {
                 if let Some(message) = &actual.mechanic_warning {
                     out.warnings.push(message.clone())
@@ -477,11 +507,16 @@ pub fn evaluate(
                     warnings.push(text.clone())
                 }
             }
-            let unmet = requirements(
-                &case.changes,
-                layout.level,
-                planned.as_ref().or(after.as_ref()),
-            );
+            let unmet =
+                active_requirements(&layout, &pair.new, out.actual.as_ref(), after.as_ref());
+            let planned_unmet = planned
+                .as_ref()
+                .map(|p| active_requirements(&layout, &case.changes, out.actual.as_ref(), Some(p)))
+                .unwrap_or_default();
+            if !planned_unmet.is_empty() {
+                planned_delta.remove("dps");
+                warnings.push(format!("Planned sockets: {}", planned_unmet.join(", ")));
+            }
             if !unmet.is_empty() {
                 comparable_dps = false;
                 delta.remove("dps");
@@ -499,6 +534,7 @@ pub fn evaluate(
                 added,
                 lost: lost_effects(&pair.old, &pair.new),
                 unmet,
+                planned_unmet,
                 warnings,
                 excluded,
                 comparable_dps,
@@ -566,8 +602,7 @@ pub fn compare(
     batch.warnings.extend(unsupported);
     batch.warnings.extend(
         saved
-            .body
-            .warnings
+            .warnings()
             .iter()
             .filter(|w| batch.actual.is_none() || !w.starts_with("Stats only."))
             .cloned(),
@@ -632,7 +667,7 @@ impl Check {
             "Choose saved drops from Quick Loot or Loot History first."
         );
         let local = || compare(saved, &run, self.skill.as_deref(), None);
-        let result = if self.estimates {
+        let result = if self.estimates || saved.body.origin == crate::snapshots::Origin::Manual {
             local()?
         } else {
             match runtime.run(home, |worker| {

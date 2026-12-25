@@ -25,10 +25,11 @@ sha2 = "0.10"
 tempfile = "3"
 xmltree = { version = "0.11", features = ["attribute-sorted"] }
 eframe = { version = "=0.37.0", default-features = false, features = ["default_fonts", "glow", "clipboard", "links", "accesskit"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
-rusqlite = { version = "0.39", features = ["bundled", "backup"] }
+image = { version = "0.25", default-features = false, features = ["png","jpeg","webp"] }
+rusqlite = { version = "0.39", features = ["bundled", "backup", "collation"] }
 chrono = {version="0.4",features=["serde"]}
 regex = "1"
+caseless = "0.2"
 clap = {version="4",features=["derive"]}
 url = "2"
 percent-encoding = "2"
@@ -37,9 +38,10 @@ oauth2 = { version="5", default-features=false }
 reqwest = { version="0.13", default-features=false, features=["blocking","native-tls","gzip","json","form"] }
 zeroize = {version="1", features=["derive"]}
 httpdate = "1"
+rust_decimal = { version = "1", default-features = false, features = ["serde","std"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["ApplicationModel_DataTransfer", "Foundation_Collections","Win32_System_Console","Win32_System_WinRT","Win32_System_Com","Win32_Foundation"] }
+windows = { version = "0.62", features = ["ApplicationModel_DataTransfer","Media_Ocr","Graphics_Imaging","Storage_Streams","Security_Cryptography","Globalization", "Foundation_Collections","Win32_System_Console","Win32_System_WinRT","Win32_System_Com","Win32_Foundation"] }
 
 [dev-dependencies]
 walkdir = "2"

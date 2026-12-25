@@ -1,4 +1,6 @@
-# Rust host and replaceable PoB2 engine
+# Updating the PoB2 fork's Lua engine
+
+The Rust interface and PoB2 Lua sources live in one repository. The Windows executable uses a separately signed pack for compatible updates to formulas, items and passive trees.
 
 ## What changes on update
 

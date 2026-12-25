@@ -1,0 +1,10 @@
+Item Class: Boots
+Rarity: Magic
+Rough Greaves
+--------
+Item Level: 73
+--------
+{ Prefix Modifier }
++20 to maximum Mana
+{ Suffix Modifier }
++20% to Fire Resistance

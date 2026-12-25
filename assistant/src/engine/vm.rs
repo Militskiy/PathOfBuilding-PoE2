@@ -66,13 +66,13 @@ impl Machine {
         Ok((Self { lua }, info))
     }
 
-    fn calculate(&self, xml: &str) -> Result<Stats> {
+    fn calculate(&self, xml: &str, labels: bool) -> Result<Stats> {
         self.check_build(xml)?;
         if self.lua.used_memory() > 700 * 1024 * 1024 {
             self.lua.gc_collect()?;
         }
         let calculate: Function = self.lua.globals().get("calculate")?;
-        let stats: Table = calculate.call(xml)?;
+        let stats: Table = calculate.call((xml, labels))?;
         let result: Stats = self.lua.from_value(mlua::Value::Table(stats))?;
         ensure!(
             result.stat("life").is_some() && result.values.values().all(|v| v.is_finite()),
@@ -82,20 +82,47 @@ impl Machine {
     }
 
     pub fn handle(&self, request: Request) -> Result<Response> {
+        let labels = matches!(&request, Request::Inspect(_));
         Ok(match request {
-            Request::Evaluate(xmls) => {
+            Request::Evaluate(xmls) | Request::Inspect(xmls) => {
                 ensure!(
                     !xmls.is_empty() && xmls.len() <= 256,
                     "Invalid calculator batch size"
                 );
                 let out = xmls
                     .iter()
-                    .map(|xml| self.calculate(xml))
+                    .map(|xml| self.calculate(xml, labels))
                     .collect::<Result<Vec<_>>>()?;
                 Response::Stats(out)
             }
+            Request::Progress { xmls, discovery } => {
+                ensure!(
+                    !xmls.is_empty() && xmls.len() <= 128,
+                    "Split progression trials into smaller batches"
+                );
+                let params = if let Some(spec) = discovery {
+                    ensure!(
+                        xmls.len() == 1 && spec.radius <= 10 && spec.nodes.len() <= 128,
+                        "Invalid discovery radius or target count"
+                    );
+                    self.lua.to_value(&spec)?
+                } else {
+                    mlua::Value::Table(self.lua.create_table()?)
+                };
+                let read: Function = self.lua.globals().get("progression").map_err(|_| {
+                    anyhow::anyhow!("Install an engine pack with progression support")
+                })?;
+                let mut out = Vec::with_capacity(xmls.len());
+                for xml in &xmls {
+                    let stats = self.calculate(xml, false)?;
+                    let raw: mlua::Value = read.call(params.clone())?;
+                    let progress = self.lua.from_value(raw)?;
+                    out.push(super::progression::Reading { stats, progress });
+                }
+                Response::Progress(out)
+            }
             Request::RoundTrip(xml) => {
-                self.calculate(&xml)?;
+                self.calculate(&xml, false)?;
                 let saved: String = self.lua.load("return build:SaveDB('code')").eval()?;
                 self.check_build(&saved)?;
                 Response::Build(saved)

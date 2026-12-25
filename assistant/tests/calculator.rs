@@ -27,8 +27,14 @@ fn main() -> Result<()> {
         return Ok(());
     };
     let mut worker = Worker::spawn(Path::new(&path))?;
+    discovery(&mut worker)?;
+    progression(&mut worker)?;
     sync(&mut worker)?;
     gear(&mut worker)?;
+    analyze(&mut worker)?;
+    gloves(&mut worker)?;
+    socket_plans(&mut worker)?;
+    crafting(&mut worker)?;
     println!(
         "Passed complete character import, same-level update, duplicate, invalid inputs, stale reply and Undo"
     );
@@ -56,6 +62,11 @@ fn sync(worker: &mut Worker) -> Result<()> {
     assert!(!original.undo);
     let initial = original.body.totals.as_ref().unwrap();
     assert_eq!(initial.weapon_set, 1);
+    let passives = pob2_optimizer::profiles::passive_names(&db, &original)?;
+    ensure!(
+        !passives.is_empty(),
+        "Missing active passive labels from the trusted pack"
+    );
     assert_eq!(initial.skill, "Spark");
     ensure!(
         initial.stat("intelligence").is_some_and(|v| v >= 17.),
@@ -321,6 +332,46 @@ fn gear(worker: &mut Worker) -> Result<()> {
     let mut db = storage::open(home.path(), true)?;
     let s =
         snapshots::commit(&mut db, &preview, None, &Selection::default().ticket(), 101)?.snapshot;
+    let profile = pob2_optimizer::profiles::profile(&db, &s)?;
+    let metrics = pob2_optimizer::character_loot::metrics(&profile, &missing.rows[0])?;
+    assert!(metrics.dps_pct.is_none() && metrics.dps_delta.is_none());
+    assert!(metrics.provenance.is_some());
+    let glove =
+        include_str!("../fixtures/progression-gloves.txt").replace("+12 to Intelligence", "");
+    let original_glove = format!("{glove}\n+25 to Intelligence");
+    let before_boot =
+        current.gear["Boots"].replace("Item Level:", "Requires: Level 1, 25 Int\nItem Level:");
+    assert!(before_boot.contains("25 Int"));
+    let source = build::variant(
+        &cur,
+        &[
+            ("Boots".into(), Some(before_boot)),
+            ("Gloves".into(), Some(original_glove)),
+        ]
+        .into(),
+        None,
+        None,
+    )?;
+    let replacement = format!("{glove}\n+90 to maximum Life\n{{rune}}+25 to Intelligence");
+    let batch = gear::evaluate(
+        &source,
+        None,
+        &[Scenario::single("swap", "Gloves", &replacement)],
+        Some(worker),
+    )?;
+    let failed = &batch.rows[0];
+    ensure!(
+        failed
+            .unmet
+            .iter()
+            .any(|t| t.contains("Boots") && t.contains("intelligence")),
+        "Missing attribute check. {:?} {:?} {:?}",
+        failed.unmet,
+        failed.excluded,
+        failed.after.as_ref().and_then(|v| v.stat("intelligence"))
+    );
+    assert!(!failed.usable() && !failed.comparable_dps);
+    assert!(failed.planned_unmet.is_empty());
     let compared = gear::compare(&s, &run, None, Some(worker))?;
     assert_eq!(compared.ids, [1]);
     assert_eq!(compared.batch.rows.len(), 2);
@@ -354,6 +405,459 @@ fn gear(worker: &mut Worker) -> Result<()> {
     }
     println!(
         "Passed both ring slots, boots +20% movement, lost unique, level and strength, disabled damage comparison, actual and socket-free swaps"
+    );
+    Ok(())
+}
+
+fn analyze(worker: &mut Worker) -> Result<()> {
+    use pob2_optimizer::{
+        analysis::{self, Options},
+        runes::Book,
+    };
+    let temp = tempfile::tempdir()?;
+    let mut db = storage::open(temp.path(), true)?;
+    let p = snapshots::local("Practice", "Sample", None, engine::DEMO, None)?;
+    let s = snapshots::commit(
+        &mut db,
+        &p,
+        None,
+        &snapshots::Selection::default().ticket(),
+        100,
+    )?
+    .snapshot;
+    let before = std::fs::read(storage::database(temp.path()))?;
+    let opts = Options {
+        skill: Some("Blade of Night".into()),
+        ..Default::default()
+    };
+    let start = std::time::Instant::now();
+    let result = analysis::inspect(&db, &s, &Book::offline(), &opts, Some(worker), 101)?;
+    let tests = result["sensitivity"]["tests"]
+        .as_array()
+        .unwrap_or_else(|| panic!("No measured tests. {:?}", result["warnings"]));
+    assert_eq!(tests.len(), 14, "{}", result["warnings"]);
+    assert_eq!(result["equipped"]["life"], 71.);
+    assert_eq!(
+        tests.iter().find(|r| r["stat"] == "life").unwrap()["delta"]["life"],
+        50.
+    );
+    assert!(
+        tests
+            .iter()
+            .all(|r| r["dps_pct"].is_number() && r["modifier"].is_string())
+    );
+    assert!(result["sensitivity"]["best_dps_gain"].is_string());
+    println!(
+        "Passed 14 isolated probes in {:.1} ms. Strongest DPS response {}",
+        start.elapsed().as_secs_f64() * 1000.,
+        result["sensitivity"]["best_dps_gain"]
+    );
+    let bad = Options {
+        skill: Some("Not enabled".into()),
+        ..opts
+    };
+    let fallback = analysis::inspect(&db, &s, &Book::offline(), &bad, Some(worker), 102)?;
+    assert_eq!(fallback["mode"], "estimates");
+    assert!(fallback["sensitivity"].is_null() && fallback["equipped"].is_null());
+    assert_eq!(before, std::fs::read(storage::database(temp.path()))?);
+    Ok(())
+}
+
+fn gloves(worker: &mut Worker) -> Result<()> {
+    use pob2_optimizer::{
+        optimizer::{Options, Request},
+        plans::Plan,
+        runes::Book,
+        stash,
+    };
+    let temp = tempfile::tempdir()?;
+    let mut db = storage::open(temp.path(), true)?;
+    let xml = build::variant(engine::DEMO, &Default::default(), None, Some(65))?;
+    let p = snapshots::local("Practice", "Sample", None, &xml, None)?;
+    let s = snapshots::commit(&mut db, &p, None, &Selection::default().ticket(), 100)?.snapshot;
+    stash::correct(
+        &mut db,
+        "Practice",
+        "Currency",
+        &stash::counts(&["ex=40".into()])?,
+        100,
+    )?;
+    let header = "Rarity: Rare\nTrial Grip\nStocky Mitts\nItem Level: 40\nImplicits: 0\n";
+    let mut mods = vec![
+        "+50 to Strength".to_owned(),
+        "Requires: Level 1, 999 Int\n+16 to maximum Life".to_owned(),
+    ];
+    mods.extend((17..=31).map(|n| format!("+{n} to maximum Life")));
+    let listings=mods.into_iter().enumerate().map(|(i,m)|json!({"id":(i+1).to_string(),"slots":["Gloves"],"item":format!("{header}{m}"),"price":{"ex":i+1}})).collect::<Vec<_>>();
+    let plan = Plan::import(
+        json!({"league":"Practice","slots":["Gloves"],"budget":{"unit":"ex","balances":"stash","convert":false},"listings":listings}),
+        &s,
+        101,
+    )?;
+    let before = std::fs::read(storage::database(temp.path()))?;
+    let opt = Options {
+        skill: Some("Blade of Night".into()),
+        exhaustive: true,
+        ..Default::default()
+    };
+    let req = Request {
+        db: &db,
+        s: &s,
+        plan: &plan,
+        book: &Book::offline(),
+        options: &opt,
+        at: 101,
+    };
+    let guess = req.run(None)?;
+    assert_ne!(
+        guess["recommendations"]["best_overall"]["swaps"]["Gloves"],
+        "1"
+    );
+    let start = std::time::Instant::now();
+    let report = req.run(Some(worker))?;
+    assert_eq!(
+        report["coverage"]["attempted"], 17,
+        "{}",
+        report["coverage"]
+    );
+    assert_eq!(report["simulated"], 16, "{}", report["errors"]);
+    assert_eq!(report["errors"][0]["error_kind"], "requirement");
+    assert_eq!(report["coverage"]["mode"], "exhaustive");
+    assert_eq!(report["coverage"]["complete"], false);
+    let winner = &report["recommendations"]["best_overall"];
+    assert_eq!(
+        winner["swaps"],
+        json!({"Gloves":"1"}),
+        "{}",
+        report["comparisons"]
+    );
+    assert!(winner["estimated_score"].as_f64().unwrap() < 0.);
+    assert_eq!(winner["simulation"]["delta"]["life"], 85.);
+    assert_eq!(winner["fit"]["dps_delta"], 0.);
+    assert_eq!(report["grades"]["1"]["type"], "gloves");
+    println!(
+        "Passed exhaustive 17/17 offers in {:.1} ms. 16 successful, 999 Intelligence excluded. Preliminary {} to {} points, measured +85 life.",
+        start.elapsed().as_secs_f64() * 1000.,
+        winner["estimated_score"],
+        winner["score"]
+    );
+    let limited = Options {
+        exhaustive: false,
+        simulation_limit: 2,
+        ..opt.clone()
+    };
+    let bounded = Request {
+        options: &limited,
+        ..req
+    }
+    .run(Some(worker))?;
+    assert_eq!(bounded["coverage"]["mode"], "bounded");
+    assert_eq!(bounded["coverage"]["attempted"], 2);
+    assert_eq!(bounded["coverage"]["omitted"], 15);
+    assert_eq!(before, std::fs::read(storage::database(temp.path()))?);
+    assert_eq!(s.body.xml, xml);
+    Ok(())
+}
+
+fn socket_plans(worker: &mut Worker) -> Result<()> {
+    use pob2_optimizer::{
+        optimizer::{Options, Request, Sockets},
+        plans::Plan,
+        runes::Book,
+        stash,
+    };
+    let temp = tempfile::tempdir()?;
+    let mut db = storage::open(temp.path(), true)?;
+    let armour = [
+        ("Gloves", "Stocky Mitts", "Grip", "+120% to Fire Resistance"),
+        ("Boots", "Rough Greaves", "Step", "+124% to Cold Resistance"),
+        (
+            "Body Armour",
+            "Rusted Cuirass",
+            "Vest",
+            "+125% to Lightning Resistance",
+        ),
+    ];
+    let changes=armour.map(|(slot,base,name,effect)|(slot.into(),Some(format!(
+        "Rarity: Rare\n{name}\n{base}\nItem Level: 65\nSockets: S\nImplicits: 0\n{effect}")))).into();
+    let xml = build::variant(engine::DEMO, &changes, None, Some(65))?;
+    let p = snapshots::local("Practice", "Sample", None, &xml, None)?;
+    let s = snapshots::commit(&mut db, &p, None, &Selection::default().ticket(), 100)?.snapshot;
+    let plan = Plan::owned(&s, armour.map(|r| r.0.to_owned()).to_vec())?;
+    let before = std::fs::read(storage::database(temp.path()))?;
+    let sockets = Sockets {
+        stock: stash::counts(&[
+            "desert-rune=1".into(),
+            "lesser-glacial-rune=1".into(),
+            "lesser-storm-rune=1".into(),
+        ])?,
+        minimum: ["fire", "cold", "lightning"]
+            .map(|k| (k.into(), 75.))
+            .into(),
+        ..Default::default()
+    };
+    let options = Options {
+        skill: Some("Blade of Night".into()),
+        exhaustive: true,
+        sockets: Some(sockets),
+        ..Default::default()
+    };
+    let req = Request {
+        db: &db,
+        s: &s,
+        plan: &plan,
+        book: &Book::offline(),
+        options: &options,
+        at: 101,
+    };
+    let start = std::time::Instant::now();
+    let report = req.run(Some(worker))?;
+    let near = &report["nearest_shortfall"];
+    assert_eq!(
+        report["equipped"]["totals"]["fire"], 60.,
+        "{}",
+        report["equipped"]
+    );
+    assert!(report["recommendations"]["best_overall"].is_null());
+    assert_eq!(near["verified"], true, "{}", report["errors"]);
+    assert_eq!(
+        near["deficits"],
+        json!({"cold":1.0,"fire":1.0}),
+        "{} {} {}",
+        near["final"],
+        report["errors"],
+        report["coverage"]
+    );
+    assert_eq!(near["final"]["totals"]["lightning"], 75.);
+    assert_eq!(near["base"]["delta"], json!({}));
+    assert_eq!(near["swaps"], json!({}));
+    assert_eq!(near["resources"]["purchases"], json!({}));
+    assert_eq!(before, std::fs::read(storage::database(temp.path()))?);
+    println!(
+        "Passed 3-stack final socket optimization in {:.1} ms. 74/74/75, two deficits of 1, {} alternatives",
+        start.elapsed().as_secs_f64() * 1000.,
+        report["coverage"]["attempted"]
+    );
+    Ok(())
+}
+
+#[path = "common/craft.rs"]
+mod craft_fixture;
+fn crafting(worker: &mut Worker) -> Result<()> {
+    use pob2_optimizer::{
+        catalog,
+        craft::{Essence, Options, Request},
+    };
+    let h = tempfile::tempdir()?;
+    let (db, s) = craft_fixture::setup(h.path())?;
+    let index = catalog::require(h.path())?;
+    let original = std::fs::read(storage::database(h.path()))?;
+    let start = std::time::Instant::now();
+    for (name, essence, key, low, high) in [
+        ("boots.txt", None, "lightning", 10., 20.),
+        ("magic.txt", Some(Essence::Body), "life", 80., 99.),
+    ] {
+        let options = Options {
+            item: Some(h.path().join(name)),
+            essence,
+            ..Default::default()
+        };
+        let result = Request {
+            db: &db,
+            s: &s,
+            catalog: Some(&index),
+            options: &options,
+            skill: Some("Blade of Night"),
+            at: 101,
+        }
+        .run(Some(worker))?;
+        let trial = &result["outcomes"][0];
+        ensure!(
+            result["mode"] == "PoB2"
+                && trial["low"]["additional_delta"][key] == low
+                && trial["high"]["additional_delta"][key] == high,
+            "Check {key} craft. {} {} {} {} {}",
+            result["warning"],
+            result["crafting"],
+            trial["low"]["error"],
+            trial["low"]["additional_delta"],
+            trial["high"]["additional_delta"]
+        );
+        ensure!(
+            result["decision"] == "try_once",
+            "Check decision {} {} {} {}",
+            result["decision"],
+            result["guidance"],
+            trial["low"]["fit"],
+            trial["low"]["additional_fit"]
+        );
+        assert!(result["odds"]["probability"].is_null());
+        assert!(trial["low"]["fit"]["provenance"]["before"]["bridge"].is_number());
+        if key == "lightning" {
+            let other = Request {
+                db: &db,
+                s: &s,
+                catalog: Some(&index),
+                options: &options,
+                skill: Some("Missing skill"),
+                at: 101,
+            }
+            .run(Some(worker))?;
+            assert_ne!(other["decision"], "try_once");
+            let low = &other["outcomes"][0]["low"];
+            assert!(
+                low["fit"]["dps_delta"].is_null() && low["additional_fit"]["dps_pct"].is_null()
+            );
+            assert!(low["additional_delta"].get("dps").is_none());
+        }
+    }
+    assert_eq!(original, std::fs::read(storage::database(h.path()))?);
+    println!(
+        "Passed both endpoints of Exalted and Essence trials in {:.1} ms, +10/20 lightning and +80/99 life incremental.",
+        start.elapsed().as_secs_f64() * 1000.
+    );
+    Ok(())
+}
+
+fn discovery(worker: &mut Worker) -> Result<()> {
+    use pob2_optimizer::engine::progression::Discovery;
+    let xml = build::variant(
+        engine::DEMO,
+        &Default::default(),
+        Some("Blade of Night"),
+        Some(65),
+    )?;
+    let read = worker
+        .progress(
+            vec![xml],
+            Some(Discovery {
+                radius: 3,
+                nodes: vec![1140],
+            }),
+        )?
+        .remove(0);
+    let p = &read.progress;
+    ensure!(
+        p.paths.contains_key("1140")
+            && p.supports.contains_key("Rapid Attacks I")
+            && p.levels.contains_key("3"),
+        "Missing selected passive, support or gem level. Paths {} supports {} levels {}",
+        p.paths.len(),
+        p.supports.len(),
+        p.levels.len()
+    );
+    println!(
+        "Passed discovery. {} paths, {} supports, group {}, gem {:?}, levels {}, path {:?}, level 3 requires {:?}",
+        p.paths.len(),
+        p.supports.len(),
+        p.group,
+        p.gem_level,
+        p.levels.len(),
+        p.paths["1140"].route,
+        p.levels["3"]
+    );
+    Ok(())
+}
+
+#[path = "common/progression.rs"]
+mod progress_fixture;
+fn progression(worker: &mut Worker) -> Result<()> {
+    use pob2_optimizer::progression::Request;
+    let h = tempfile::tempdir()?;
+    let (db, s, plan, options) = progress_fixture::setup(h.path())?;
+    let before = std::fs::read(storage::database(h.path()))?;
+    let start = std::time::Instant::now();
+    let result = Request {
+        db: &db,
+        s: &s,
+        plan: &plan,
+        options: &options,
+        at: storage::now(),
+    }
+    .run(Some(worker))?;
+    let elapsed = start.elapsed().as_secs_f64() * 1000.;
+    let actions = result["actions"].as_array().unwrap();
+    let order = actions
+        .iter()
+        .map(|r| format!("{} {}", r["at_level"], r["name"]))
+        .collect::<Vec<_>>();
+    println!(
+        "Progress 65-75 took {elapsed:.1} ms for {} builds. {order:?}. {}",
+        result["coverage"]["builds"], result["warnings"]
+    );
+    ensure!(
+        actions.len() == 5,
+        "{} {}",
+        result["excluded"],
+        result["suggestions"]
+    );
+    let index = |kind: &str| actions.iter().position(|v| v["kind"] == kind).unwrap();
+    let gem = index("gem");
+    let gloves = actions
+        .iter()
+        .position(|v| v["name"] == "Trial Guard")
+        .unwrap();
+    let pass = &actions[index("passive")];
+    let support = &actions[index("support")];
+    let boot = actions.iter().find(|r| r["name"] == "Delta Step").unwrap();
+    assert!(
+        actions
+            .windows(2)
+            .all(|p| p[0]["at_level"].as_i64() <= p[1]["at_level"].as_i64())
+    );
+    assert!(gem > gloves);
+    assert_eq!(actions[gloves]["expected_gains"]["life"], 25.);
+    assert_eq!(actions[gem]["requires"]["intelligence"], 9.);
+    assert_eq!(actions[gem]["requires"]["gem_level"], 3);
+    assert!(actions[gem]["expected_gains"]["dps"].as_f64() > Some(0.));
+    assert!(support["expected_gains"]["dps"].as_f64() > Some(0.));
+    assert_eq!(support["requires"]["tier"], 1);
+    assert_eq!(pass["at_level"], 67);
+    assert_eq!(pass["requires"]["root"], 50459);
+    assert_eq!(pass["requires"]["path"][0]["id"], 13828);
+    assert_eq!(pass["requires"]["path"][1]["id"], 1140);
+    assert_eq!(pass["expected_gains"]["intelligence"], 5.);
+    assert_eq!(boot["at_level"], 70);
+    assert_eq!(boot["expected_gains"]["life"], 66.);
+    assert_eq!(boot["trade_link"]["availability_verified"], false);
+    assert_eq!(result["points"]["used"], 2);
+    assert_eq!(result["points"]["left"], 8);
+    assert_eq!(result["budget"]["spent"], "5");
+    assert_eq!(result["budget"]["remaining"], "0");
+    assert_eq!(result["final"]["level"], 75);
+    assert_eq!(result["final"]["intelligence"], 24.);
+    assert_eq!(result["action_gain"]["life"], 91.);
+    assert!(result["coverage"]["independent_controls"].as_u64() >= Some(3));
+    let mut conflict = s.clone();
+    conflict.level_report = Some(snapshots::edits::Level {
+        level: 66,
+        reported: 1,
+        confirmed: None,
+        conflict: true,
+    });
+    let guarded = Request {
+        db: &db,
+        s: &conflict,
+        plan: &plan,
+        options: &options,
+        at: storage::now(),
+    }
+    .run(Some(worker))?;
+    assert_eq!(
+        guarded["level_conflict"],
+        json!({"reported":66,"imported":1})
+    );
+    assert_eq!(guarded["actions"], json!([]));
+    assert_eq!(guarded["budget"]["spent"], 0);
+    assert!((result["action_gain"]["speed"].as_f64().unwrap() - 25.).abs() < 1e-6);
+    assert_eq!(before, std::fs::read(storage::database(h.path()))?);
+    ensure!(
+        !result.to_string().contains("PathOfBuilding2") && !result.to_string().contains("Rarity:"),
+        "Raw input exposed"
+    );
+    println!(
+        "Passed support, gloves, gem, two-node path and boots. +91 life, +25% speed beyond leveling, 5 Ex spent, 3 Ex reserved. Mana gap {}",
+        actions[gem]["mana_above_regen_per_second"]
     );
     Ok(())
 }

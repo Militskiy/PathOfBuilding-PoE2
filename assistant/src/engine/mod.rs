@@ -1,5 +1,6 @@
 //! Each worker owns exactly one immutable, authenticated engine revision.
 pub mod audit;
+pub mod progression;
 pub mod update;
 mod vm;
 pub mod worker;
@@ -36,6 +37,8 @@ pub struct Stats {
     pub active_slots: BTreeMap<String, String>,
     #[serde(default)]
     pub item_levels: BTreeMap<String, u32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub passive_names: BTreeMap<String, String>,
     pub mechanic_warning: Option<String>,
     pub skill_disabled: Option<String>,
     #[serde(flatten)]
@@ -65,6 +68,11 @@ impl Stats {
 #[derive(Serialize, Deserialize)]
 pub enum Request {
     Evaluate(Vec<String>),
+    Inspect(Vec<String>),
+    Progress {
+        xmls: Vec<String>,
+        discovery: Option<progression::Discovery>,
+    },
     Import {
         previous: String,
         character: serde_json::Value,
@@ -76,6 +84,7 @@ pub enum Request {
 pub enum Response {
     Ready(Box<Info>),
     Stats(Vec<Stats>),
+    Progress(Vec<progression::Reading>),
     Build(String),
     Failed(String),
 }

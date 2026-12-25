@@ -141,7 +141,7 @@ function importCharacter(xml, character)
 	return build:SaveDB("code")
 end
 
-function calculate(xml)
+function calculate(xml, includeLabels)
 	loadDisposable(xml)
 	runCallback("OnFrame")
 	assert(not __mainObject__.promptMsg, __mainObject__.promptMsg)
@@ -212,5 +212,141 @@ function calculate(xml)
 	end
 	stats.class = build.spec.curClassName
 	stats.tree = build.spec.treeVersion
+	if includeLabels then
+		stats.passive_names = {}
+		for id, node in pairs(build.spec.allocNodes) do
+			stats.passive_names[tostring(id)] = node.name
+		end
+	end
 	return stats
+end
+
+-- Only the progression worker requests tree paths and support metadata.
+-- All rules and effects below are read from the same PoB2 instance as the measurements.
+local function ordinary(node)
+	return (node.type == "Normal" or node.type == "Notable")
+		and not (node.alloc or node.ascendancyName or node.isOnlyWeaponSet or node.isMultipleChoice
+		or node.isMultipleChoiceOption or node.isMultipleChoiceVariant or node.variantRequirement
+		or node.unlockConstraint or node.containJewelSocket or node.expansionJewel
+		or (node.intuitiveLeapLikesAffecting and #node.intuitiveLeapLikesAffecting > 0))
+end
+
+local function paths(info, options)
+	local spec = build.spec
+	local wanted = {}
+	for _, id in ipairs(options.nodes or {}) do wanted[id] = true end
+	info.paths, info.nodes = {}, {}
+	for id, target in pairs(spec.nodes) do
+		if ordinary(target) and target.path and (wanted[id] or target.pathDist <= options.radius) then
+			local path = spec:GetAllocationPath(target, 0)
+			if path and #path > 0 and path.root and not path.root.ascendancyName then
+				local route = {}
+				for i = #path, 1, -1 do
+					local node = path[i]
+					if not ordinary(node) then break end
+					local key = tostring(node.id)
+					info.nodes[key] = info.nodes[key] or {
+						name=node.name, attribute=not not node.isAttribute, notable=node.type == "Notable",
+						effect=table.concat(node.stats or {}, " / "),
+					}
+					table.insert(route, node.id)
+				end
+				if #route == #path then
+					info.paths[tostring(id)] = {root=path.root.id, route=route}
+				end
+			end
+		end
+	end
+end
+
+local function families(gem)
+	local ids = {}
+	if gem and gem.grantedEffect then
+		for _, name in ipairs(gem.grantedEffect.gemFamily or {}) do ids[name] = true end
+		if gem.gemFamily then ids[gem.gemFamily] = true end
+		ids[gem.grantedEffect.id] = true
+	end
+	return ids
+end
+
+local function discover(info, main, instance)
+	local gem = instance.gemData
+	local effect = gem.grantedEffect
+	info.levels, info.supports, info.tags = {}, {}, {}
+	for k, v in pairs(gem.tags or {}) do if v then info.tags[k] = true end end
+	if not instance.corrupted and not instance.fromItem and not instance.fromTree then
+		for level = math.max(instance.level + 1, gem.Tier or 1), gem.naturalMaxLevel or 0 do
+			local stats = effect.levels[level]
+			if stats and stats.levelRequirement then
+				local required = stats.levelRequirement
+				info.levels[tostring(level)] = {
+					level=required,
+					strength=calcLib.getGemStatRequirement(required, gem.reqStr, false),
+					dexterity=calcLib.getGemStatRequirement(required, gem.reqDex, false),
+					intelligence=calcLib.getGemStatRequirement(required, gem.reqInt, false),
+				}
+			end
+		end
+	end
+	local seen = {}
+	for id, entry in pairs(data.gems) do
+		local mod = entry.grantedEffect
+		if entry.gemType == "Support" and mod and mod.support and not mod.hidden
+				and entry.Tier and entry.Tier > 0 and entry.naturalMaxLevel == 1
+				and calcLib.canGrantedEffectSupportActiveSkill(mod, main) then
+			if seen[entry.name] then
+				info.supports[entry.name] = nil
+			else
+				seen[entry.name] = true
+				info.supports[entry.name] = {
+					gemId=id, variantId=entry.variantId, skillId=mod.id, tier=entry.Tier,
+					families=families(entry), description=mod.description,
+					level=mod.levels[1] and mod.levels[1].levelRequirement,
+				}
+			end
+		end
+	end
+end
+
+function progression(options)
+	local env = build.calcsTab.mainEnv
+	local main = env.player.mainSkill
+	local source = main.activeEffect.srcInstance
+	local group = build.skillsTab.socketGroupList[env.mainSocketGroup]
+	local info = {
+		group=env.mainSocketGroup, support_count=0, supported={}, families={}, allocated={}, allocated_names={},
+		tree_version=build.spec.treeVersion, points_used=build.spec:CountAllocNodes(),
+	}
+	for id, node in pairs(build.spec.allocNodes) do
+		info.allocated[tostring(id)] = node.isAttribute and node.dn or true
+		info.allocated_names[tostring(id)] = node.name
+	end
+	for _, entry in ipairs(env.requirementsTableGems or {}) do
+		local gem = entry.sourceGem
+		if gem and (gem.reqLevel or 0) > (info.required_level or 0) then
+			info.required_level = gem.reqLevel
+			info.required_by = gem.nameSpec
+		end
+	end
+	if options.radius then paths(info, options) end
+	if not (group and group.gemList and source and source.gemData and source == group.gemList[1])
+			or source.fromItem or source.fromTree or source.fromNode then
+		return info
+	end
+	info.gem_id, info.gem_level = source.gemData.id, source.level
+	info.required_level = math.max(info.required_level or 0, source.reqLevel or 0)
+	for i, instance in ipairs(group.gemList) do
+		if i > 1 then
+			info.support_count = info.support_count + 1
+			for key, _ in pairs(families(instance.gemData)) do info.families[key] = true end
+		end
+	end
+	-- Presence in a socket alone does not mean this skill actually receives the support.
+	for _, effect in ipairs(main.effectList) do
+		if effect.gemData and effect.grantedEffect.support and not effect.superseded then
+			info.supported[effect.gemData.id] = true
+		end
+	end
+	if options.radius then discover(info, main, source) end
+	return info
 end

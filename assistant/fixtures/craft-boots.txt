@@ -1,0 +1,20 @@
+Item Class: Boots
+Rarity: Rare
+Amber Step
+Rough Greaves
+--------
+Sockets: S
+Item Level: 40
+--------
++12% to Lightning Resistance (rune)
+--------
+{ Prefix Modifier }
++30 to maximum Life
+{ Prefix Modifier }
++20 to maximum Mana
+{ Prefix Modifier }
++24 to Armour
+{ Suffix Modifier }
++20% to Fire Resistance
+{ Suffix Modifier }
++22% to Cold Resistance

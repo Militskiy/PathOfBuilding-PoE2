@@ -113,3 +113,65 @@ M4 review totals are 15 standards findings, with cross-league cached results the
 Format, all-target check, Clippy with warnings denied and the workspace suite passed. 60 tests passed, zero failed, the M1 endurance test remains separately opt-in. The signed character and gear harness also passed. Five optimized market integration checks and four optimized offscreen checks passed. Reviewed all four market pages at 900 × 660 and wider sizes, plus the quote, partial, stale and failure views. Adjusted column widths for the Buyout header and quote controls. The pending refresh test retains the filter, keyboard focus and league after a background reload. The mixed batch test keeps the original observation time and removes cached rows on a cross-league character save.
 
 Rebuilt release SHA-256 `321ce93a67340db05b2c2cbd81d3f9161d6d9b2b62065f900275422d7e78897a`. All 19 cold command checks and both link audits passed again. Last cold samples were 267.5 ms for 2,007 bases and 126.8 ms for 519 unique rows. No live market price or login request was made. Next gate is the remaining command suite, real optimization and transactional migration on synthetic copies.
+
+## 2026-12-25 · M5 · Planning, inventory and migration
+
+The native [planning tools](PLANNING.md) and [migration](MIGRATION.md) share the same executable and versioned home as the seven desktop pages. New schema revisions isolate pending observations, character overlays, receipts, plans and import receipts. Costs use checked decimal amounts. Stash accept and explicit corrections are the only wallet writers. Buying or planning does not silently deduct a balance. Compared slots remain socket-free until a separate final layout is requested. Every measured trial uses disposable XML and an identified baseline.
+
+The signed bridge now supplies allocated passive labels during import and optional skill, support and reachable passive metadata for progression. The desktop import and control tests still exercise PoB2's native importer. The upstream Lua source, generated modules and assets are unchanged. Rebuilt 0.27.0, 0.28.0 and dev with the same bridge. The development pack SHA-256 is `a8817d8e083cad3e934706b289cf39fbe917fdaf4e3d3176715a5dcebe4c1084`. Recorded the later handoff revision and its [post-release crafting proposal](CRAFTING.md) without expanding desktop navigation.
+
+### Pre-review checks
+
+- A release signed-worker run attempted all 17 glove offers in 2,298.5 ms. The 999 Intelligence item was excluded. The winner moved from −1.5 estimated points to 8.5 measured with +85 life. The 14 isolated probes took 2,112.4 ms. A protected-rune search checked 33 affordable alternatives in 5,939.6 ms and reached 74/74/75. Separate checks cover 12 Ex under a 40 Ex ceiling and a 5 Ex alternative saving 7 Ex for 22 fewer life.
+- Tests verify the same occupied groups across standalone item, character loot, Quick Loot, stash and crafting. The two measured crafting endpoint pairs took 1,300.2 ms and gave +10/20 lightning and +80/99 life. Ambiguous copies, invalid promotions and a fully occupied rare stop or hold the attempt.
+- The level 65–75 scenario measured 27 builds in 3,322.7 ms. Owned Rapid Attacks I and Trial Guard precede the 2 Ex gem. Two connected nodes become available at level 67, followed by 3 Ex boots at 70. Measured +91 life and +25% movement beyond leveling, 3 Ex reserved and a transient 0.516 mana/s gap. The source database was byte-identical. An independent System32-only CLI run reproduced five actions in 5,339.2 ms. Treating the gloves as a new purchase instead left the boots outside budget.
+- A search for a late low-scoring winner behind unmet requirements evaluated 1,155 alternatives in 42.2 ms in release mode. All eight qualifying combinations counted. The ten-tuple run reported 1,145 unexamined. This test protects against a preliminary score removing viable estimates. More than 1,024 details are summarized separately from actual coverage.
+- Windows OCR recognized a supplied synthetic image with 45 Ex and 2 Divine. Nothing entered the wallet before acceptance. The Windows console integration runs separate processes with only System32 on PATH. It covers explicit imports and corrections, previews, aliases, scoped loot, gear, earned levels, trade plans, stale offers, withdrawals, paid amounts, reconciliation and read-only reports.
+- Imported a synthetic database made by the original Python CLI in an isolated copy. The native preview found two leagues, two characters, three drops, four history records, one reported spend, one plan, one purchase, one pending batch, one valid Undo and four companions. Verified the source and normalized recovery hashes, repeat application, separate 8 and 4 Ex balances, 2 Ex ask versus 1 Ex paid, and restoration from level 65 to 1. No credential sentinel appeared in the normalized backup or output database. Six native migration tests cover live WAL and uncommitted changes, SHM metadata, interrupted insertion and catalog recovery, stale previews, schema errors, ID conflicts, ownership, edited Undo and corruption. The importer never contacts a network provider.
+
+## Standards
+
+The M5 review against `ce10b17ebe4d3b04de4ebb299d0ad0bff42b38e8` raised thirteen documented concerns and five design concerns. The highest risk was a credential marker surviving in loot history and the converted backup. The corrections and disposition follow the original finding order.
+
+1. Clean optional metadata before forming native records. Inspect normalized fields, reject remaining private markers, remove account settings and test the output and backup with synthetic sentinels. An initial broad match changed five Plague Bearer translations. Regression cases distinguish those descriptions from credentials.
+2. Honor the gear service's comparable damage flag in both incremental and full fits, including invalid skill selections.
+3. Lock special jewel sockets and ambiguous bases, including Montante. Identify new Bejewelled implicits from the catalog.
+4. Save level and slot confirmations separately during sync. Undo restores them unless the player made newer edits.
+5. Check receipt ownership for both live and archived equipment before import, then check it again on restoration.
+6. Recalculate the immutable original outside the cache after a comparison batch. Discard drifted results. Independently verify the final progression build.
+7. Share the original wallet selection between paid and material budgets. The suggested expansion to additional currencies would contradict the original stash test in `test_rate_cache.py`. Only currencies chosen by the saved budget are spendable when replacing rates.
+8. Stop measured progression on level conflicts and show both levels.
+9. Support scoped replay through saved IDs or a recent count. Reject replay with recording, incremental or private checks.
+10. Treat a damaged digit alongside a readable counter as unknown.
+11. Return engine hash, source, bridge and build provenance with measured fits.
+12. Pass typed analysis targets and finalist identities into filter and recheck decisions. Track ownership independently of a translated reason.
+13. Preserve a safe diagnostic if the optional catalog fails.
+14. Require explicit replacement when importing a plan over an existing label.
+15. Share the socket-adjusted estimate between preliminary and final scoring.
+16. Use a single weapon-set suffix rule.
+17. Use typed receipt states with compatible JSON labels.
+18. Centralize worker provenance construction.
+
+## Spec
+
+The independent M5 spec review found six incorrect behaviors and three missing or partial paths. No extra product scope was identified.
+
+1. The most serious error allowed a glove swap to invalidate unchanged boots. Check active equipment and Spirit against the precise socket-free measurement. Check the planned equipment separately. A measured test loses 25 Intelligence, then regains it only with the planned rune.
+2. Withhold an unintended fallback skill's damage from character loot and both craft comparisons.
+3. Report level-only conflicts and suppress spending.
+4. Use one league-specific offline Scout snapshot, preserve the saved timestamp and reject incompatible custom rates.
+5. Recheck earlier IDs inside the recording transaction. Even the second changed copy in newest-first history is protected from disposal.
+6. Use Unicode case folding for tab filters, identity, duplicates and total balances.
+7. Use common positive-gain qualification and ranking rules for crafting alternatives. Show coverage, error detail, shortfalls, best overall, best value, cheapest and the selected current price in the attempt unit.
+8. Support read-only character-scoped ID and recent replay.
+9. Infer old level overlays stored only in `build.level` and preserve their report times through Undo.
+
+M5 review totals are 18 standards findings, with credential retention the highest risk, and 9 spec findings, with an unusable gear recommendation the highest risk.
+
+### Validation
+
+- From the root with the documented MinGW-w64 toolchain, development trust and the signed dev pack, set POB2_TEST_PACK and POB2_TEST_CATALOG_HOME and run the [checks](BUILD.md#engine-builds-and-tests) with --locked --offline. The release workspace suite with --release -- --nocapture passed 110 tests with no failures. The separate calculator harness passed the import, comparison, probes, exhaustive search, sockets, crafting and progression assertions. The one opt-in 150-calculation test passed separately in 27.52 seconds. Release host SHA-256 `b6f6e4871a13c63fd3673c39a374ba6df4685fb9939bbf4005d842cd7b5af7c4`.
+- The repeated eight-drop release benchmark without a calculator or provider measured cold median 98.301 ms and p95 100.792 ms, warm median 8.539 ms and p95 9.732 ms across 25 trials each. The 1,155-combination estimate took 38.2 ms. Rechecked the planning walkthrough in isolated CLI processes, including budget, projections and a read-only database comparison.
+- After review, ten focused migration tests passed. Rebuilt the source using the Python reference with synthetic records plus RePoE 1.0.1.2.2. The native preview, apply, second application and Undo passed in separate processes. Compared all 47,001 catalog records, 5,957 base-pool rows and 87,540 affix entries with no differences, including all five Plague Bearer descriptions. The level 73 Greatsword returned 140 eligible entries. The reference worktree and real databases were never used for migration.
+- Debug checks also passed all 110 tests plus the signed harness, one opt-in ignored. Formatting, locked all-target check and Clippy with warnings denied passed. Compared all 64 legacy command paths and option names. 61 exposed equivalent switches under --home, apart from the three superseded build-sync desktop flags. The two desktop managers are superseded. The engine entry point currently takes HOME after its action. Integrate it with the combined update control in M6.
+- Diff review included the new source files and fixtures and a scan for private paths and key material. No upstream or generated changes. All evidence is synthetic or public static data. Production provider access, live OAuth and real migrations remain outside this gate. Next is the signed desktop upgrade path, keyboard and layout review and an isolated Windows package.

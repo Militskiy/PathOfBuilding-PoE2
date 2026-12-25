@@ -1,0 +1,11 @@
+Item Class: Boots
+Rarity: Rare
+Delta Step
+Rough Greaves
+--------
+Requires: Level 70
+Item Level: 78
+--------
++80 to maximum Life
++10% to Fire Resistance
+25% increased Movement Speed

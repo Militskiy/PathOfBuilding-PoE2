@@ -377,10 +377,8 @@ pub struct ItemArgs {
 impl ItemArgs {
     pub fn call(self, home: &Path, at: i64) -> Result<String> {
         let mut item = Item::parse(&input::read_text(&self.file, 32768)?)?;
-        if let Some(base) = self.base {
-            ensure!(!base.trim().is_empty(), "Use a nonempty base");
-            item.base = base;
-        }
+        let catalog = crate::catalog::open(home)?;
+        crate::craft::base(&mut item, catalog.as_ref(), self.base.as_deref())?;
         if let Some(variant) = self.variant {
             ensure!(
                 item.rarity == "Unique" && self.league.is_some() && !variant.is_empty(),
@@ -403,12 +401,25 @@ impl ItemArgs {
         }
         let db = storage::open(home, false)?;
         let mut v = serde_json::to_value(&item)?;
-        v["substats"] = serde_json::to_value(score::grade(&item, &storage::rules(&db)?))?;
-        v["crafting"] = serde_json::to_value(&item.openings)?;
-        if let Some(name) = self.league
-            && let Some(s) = trade::filters::loot(&name, &item, true)?
-        {
-            v["valuation"] = json!({"search":s,"evidence":price::lookup(&db,&name,&item,&s,at)?,"availability_verified":false})
+        let rules = storage::rules(&db)?;
+        let grade = score::grade(&item, &rules);
+        let craft = crate::craft::assess(&item, catalog.as_ref(), &grade, &rules, None)?;
+        v["substats"] = json!(grade);
+        v["affixes"] = json!(craft.matches);
+        v["crafting"] = json!(craft);
+        if let Some(name) = self.league {
+            trade::league(&name)?;
+            v["market"] = if item.rarity == "Unique" {
+                json!(price::quote_unique(&db, &name, &item, at)?)
+            } else {
+                serde_json::Value::Null
+            };
+            if let Some(salvage) = item.salvage_info() {
+                v["salvage"] = json!(salvage);
+            }
+            if let Some(s) = trade::filters::loot(&name, &item, true)? {
+                v["valuation"] = json!({"search":s,"evidence":price::lookup(&db,&name,&item,&s,at)?,"availability_verified":false})
+            }
         }
         json_text(&v)
     }
@@ -467,5 +478,67 @@ impl Sample {
         };
         sample.validate(at)?;
         json_text(&price::record(&storage::open(home, true)?, &sample, at)?)
+    }
+}
+
+#[derive(Debug, Args)]
+pub struct Loot {
+    #[command(flatten)]
+    pub sim: super::characters::Sim,
+    #[command(flatten)]
+    pub input: Input,
+    #[arg(long, default_value = "balanced")]
+    pub prefer: Prefer,
+    #[arg(long, group = "save")]
+    pub record: bool,
+    #[arg(long, group = "save")]
+    pub private: bool,
+    #[arg(long)]
+    pub offline: bool,
+    #[arg(long)]
+    pub no_prices: bool,
+    #[arg(long, group = "scope")]
+    pub incremental: bool,
+    #[arg(long, group = "scope")]
+    pub full_history: bool,
+    #[arg(long)]
+    pub estimates: bool,
+}
+impl Loot {
+    pub fn call(
+        self,
+        home: &Path,
+        reader: &mut dyn HistoryReader,
+        at: i64,
+        after: &mut Option<crate::market::cache::Daily>,
+    ) -> Result<String> {
+        let saved = self.sim.who.read(home)?;
+        let opt = Options {
+            league: Some(saved.league.clone()),
+            owner: saved.name.clone(),
+            prefer: self.prefer,
+            record: self.record,
+            private: self.private,
+            offline: self.offline,
+            no_prices: self.no_prices,
+            last: self.input.last,
+            incremental: self.incremental,
+            full_history: self.full_history,
+            ..Default::default()
+        };
+        let (mut run, meta) = crate::character_loot::Check {
+            saved: &saved,
+            options: &opt,
+            estimates: self.estimates,
+            skill: self.sim.skill.as_deref(),
+        }
+        .run(home, self.input.source(false)?, reader, at)?;
+        *after = crate::market::cache::Daily::schedule(home, &opt, &mut run);
+        let mut out = run.json()?;
+        out.as_object_mut()
+            .unwrap()
+            .extend(meta.as_object().unwrap().clone());
+        out["cache_requested"] = json!(after.is_some());
+        json_text(&out)
     }
 }

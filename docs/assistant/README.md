@@ -1,8 +1,8 @@
-# PoE2 Assistant development guide
+# Path of Building 2 fork · Windows interface redesign
 
-This is the implementation plan for [our fork](https://github.com/Militskiy/PathOfBuilding-PoE2) of [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). Treat it as a specification until there is test evidence. Check the actual branch before describing anything as shipped.
+**PoE2 Assistant is the Rust interface for [our existing fork](https://github.com/Militskiy/PathOfBuilding-PoE2) of [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).** This guide describes the planned redesign. Develop and release it from the fork, retaining its history, Lua calculation and import modules, build-file compatibility and upstream update path. Check the branch and test evidence before describing features as shipped.
 
-A player should be able to check drops immediately, compare saved loot on a character, and refresh a complete build in one action after linking. One Windows application owns the experience. The first release shows the existing assistant screens. PoB2 remains the source of game calculations.
+A player should be able to check drops immediately, compare saved loot on a character and refresh a complete build in one action after linking. The first Windows build exposes the seven assistant screens. Keep the remaining PoB2 capabilities available for later interface work.
 
 See the [implementation log](PROGRESS.md), [capability inventory](PARITY.md) and [build notes](BUILD.md). The milestones below are acceptance criteria. The log distinguishes completed checks from the historical experiments.
 
@@ -12,6 +12,9 @@ See the [implementation log](PROGRESS.md), [capability inventory](PARITY.md) and
 - [Engine and updates](ENGINE.md) covers Rust, LuaJIT, upstream changes, compatibility, benchmarks and rollback.
 - [GGG integration](GGG.md) covers sign-in, character selection, sync, exchange data and what each source can prove.
 - [Market setup](MARKET.md) explains offline samples, coverage, public sources and the optional economy relay.
+- [Planning commands](PLANNING.md) covers character analysis, stash review, gear, trade, crafting and progression.
+- [Migration and recovery](MIGRATION.md) covers opt-in imports into a separate data home.
+- [Future crafting proposal](CRAFTING.md) covers a separate planner after the seven-screen release.
 - [Verification](VERIFICATION.md) defines the fixtures, data migration, performance checks and Windows release tests.
 
 ## Structure

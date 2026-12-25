@@ -115,6 +115,10 @@ pub fn class(label: &str, base: &str) -> String {
         "mana flask",
         "charm",
         "sceptre",
+        "dagger",
+        "shank",
+        "spear",
+        "staff",
         "wand",
         "quarterstaff",
         "quiver",
@@ -126,6 +130,7 @@ pub fn class(label: &str, base: &str) -> String {
         if simple.ends_with(&format!(" {end}")) || simple == end {
             return match end {
                 "greaves" => "boots",
+                "shank" => "dagger",
                 "mitts" => "gloves",
                 "greatsword" => "two_hand_sword",
                 name => name,
@@ -134,6 +139,12 @@ pub fn class(label: &str, base: &str) -> String {
         }
     }
     String::new()
+}
+pub fn kinds() -> impl Iterator<Item = &'static String> {
+    DATA.slots.keys()
+}
+pub fn field(key: &str) -> bool {
+    key == "flat_physical" || DATA.fields.iter().any(|(name, _)| name == key)
 }
 pub fn slots(kind: &str) -> &'static [String] {
     DATA.slots.get(kind).map(Vec::as_slice).unwrap_or_default()
@@ -190,6 +201,15 @@ pub struct Roll {
     pub values: Option<Stats>,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Salvage {
+    pub quality: u32,
+    pub sockets: Option<u32>,
+    pub occupied: bool,
+    #[serde(rename = "yield")]
+    pub materials: Option<u32>,
+    pub advice: String,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Sockets {
     pub count: Option<u32>,
     pub occupied: bool,
@@ -229,6 +249,19 @@ impl Item {
     }
     pub fn stat(&self, key: &str) -> f64 {
         self.stats.get(key).copied().unwrap_or_default()
+    }
+    pub fn salvage_info(&self) -> Option<Salvage> {
+        self.salvage().then(|| Salvage {
+            quality: self.quality,
+            sockets: if self.sockets.occupied && self.sockets.count == Some(0) {
+                None
+            } else {
+                self.sockets.count
+            },
+            occupied: self.sockets.occupied,
+            materials: None,
+            advice: "Check the salvage bench before disposal.".into(),
+        })
     }
     pub fn salvage(&self) -> bool {
         self.quality > 0 || self.sockets.occupied || self.sockets.count != Some(0)

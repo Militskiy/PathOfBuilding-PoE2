@@ -16,7 +16,7 @@ pub fn find(db: &Connection, name: &str, owner: &str, key: &str) -> Result<Optio
         .query_row(params![name, owner, key], |r| r.get(0))
         .optional()?)
 }
-pub(super) fn earlier(
+pub(crate) fn earlier(
     db: &Connection,
     name: &str,
     owner: &str,
@@ -29,7 +29,7 @@ pub(super) fn earlier(
     Ok(db.prepare_cached("SELECT id FROM drops WHERE league=? AND owner=? AND name=? AND base=? AND rarity=? AND item_level=? AND id<? ORDER BY id DESC LIMIT 3")?
         .query_map(params![name,owner,item.name,item.base,item.rarity,item.item_level,id.unwrap_or(i64::MAX)],|r|r.get(0))?.collect::<rusqlite::Result<_>>()?)
 }
-pub(super) fn insert(db: &Connection, name: &str, owner: &str, d: &Drop) -> Result<i64> {
+pub(crate) fn insert(db: &Connection, name: &str, owner: &str, d: &Drop) -> Result<i64> {
     let item = d.item.as_ref().context("Expected item description")?;
     db.execute("INSERT INTO drops(league,owner,fingerprint,name,base,rarity,item_level,raw,observed,details)
         VALUES(?,?,?,?,?,?,?,?,?,?)",params![name,owner,d.fingerprint,d.name,d.base,d.rarity,d.item_level,item.raw,d.observed,serde_json::to_string(d)?])?;

@@ -1,0 +1,10 @@
+Item Class: Gloves
+Rarity: Rare
+Trial Guard
+Stocky Mitts
+--------
+Requires: Level 65
+Item Level: 75
+--------
++40 to maximum Life
++12 to Intelligence

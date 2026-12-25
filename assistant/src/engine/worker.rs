@@ -161,22 +161,64 @@ impl Worker {
             .map_err(|_| anyhow::anyhow!("Calculator stopped"))?;
         self.process.receive()
     }
+    fn provenance(&self, build_revision: String) -> super::Provenance {
+        super::Provenance {
+            source: self.info.revision.source.clone(),
+            engine_hash: self.info.digest.clone(),
+            bridge: self.info.revision.bridge,
+            build_revision,
+        }
+    }
+    /// Always evaluate through the worker, even if a caller cached this XML.
+    /// A mismatch invalidates the entire batch and the current Lua state.
+    pub(crate) fn verify_control(&mut self, xml: &str, expected: &Stats) -> Result<()> {
+        let observed = self.calculate(vec![xml.to_owned()])?;
+        if observed.first() != Some(expected) {
+            let _ = self.process.child.kill();
+            bail!("The unchanged PoB2 build drifted. Discarded the batch and stopped this worker.")
+        }
+        Ok(())
+    }
     pub fn calculate(&mut self, xmls: Vec<String>) -> Result<Vec<Stats>> {
+        self.evaluate(xmls, Request::Evaluate)
+    }
+    pub(crate) fn inspect(&mut self, xmls: Vec<String>) -> Result<Vec<Stats>> {
+        self.evaluate(xmls, Request::Inspect)
+    }
+    fn evaluate(
+        &mut self,
+        xmls: Vec<String>,
+        make: fn(Vec<String>) -> Request,
+    ) -> Result<Vec<Stats>> {
         let count = xmls.len();
         let revisions = xmls.iter().map(pack::digest).collect::<Vec<_>>();
-        let Response::Stats(mut results) = self.call(Request::Evaluate(xmls))? else {
+        let Response::Stats(mut results) = self.call(make(xmls))? else {
             bail!("Expected measured statistics")
         };
         ensure!(results.len() == count, "Incomplete calculator batch");
         for (result, build_revision) in results.iter_mut().zip(revisions) {
-            result.provenance = Some(super::Provenance {
-                source: self.info.revision.source.clone(),
-                engine_hash: self.info.digest.clone(),
-                bridge: self.info.revision.bridge,
-                build_revision,
-            });
+            result.provenance = Some(self.provenance(build_revision));
         }
         Ok(results)
+    }
+    pub fn progress(
+        &mut self,
+        xmls: Vec<String>,
+        discovery: Option<super::progression::Discovery>,
+    ) -> Result<Vec<super::progression::Reading>> {
+        let revisions = xmls.iter().map(pack::digest).collect::<Vec<_>>();
+        let Response::Progress(mut readings) = self.call(Request::Progress { xmls, discovery })?
+        else {
+            bail!("Expected progression statistics")
+        };
+        ensure!(
+            readings.len() == revisions.len(),
+            "Incomplete progression batch"
+        );
+        for (r, build_revision) in readings.iter_mut().zip(revisions) {
+            r.stats.provenance = Some(self.provenance(build_revision));
+        }
+        Ok(readings)
     }
     pub fn import(&mut self, previous: &str, character: serde_json::Value) -> Result<String> {
         let Response::Build(xml) = self.call(Request::Import {
