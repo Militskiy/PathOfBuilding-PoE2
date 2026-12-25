@@ -1,0 +1,9 @@
+{
+  "name":"Example","league":"Practice","realm":"poe2","level":47,
+  "id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "class":"Ranger",
+  "equipment":[{"inventoryId":"Ring","frameType":2,"baseType":"Iron Ring","name":"Example Touch","typeLine":"Iron Ring","ilvl":45,"identified":true,"id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","explicitMods":["+30 to maximum Life"]}],
+  "skills":[{"typeLine":"Spark","properties":[{"name":"Level","values":[["3",0]]}]}],
+  "jewels":[],
+  "passives":{"hashes":[50459],"specialisations":{},"skill_overrides":{},"jewel_data":{},"quest_stats":[]}
+}

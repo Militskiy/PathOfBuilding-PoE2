@@ -1,0 +1,166 @@
+-- Protocol 1. Only called with validated data by the private LuaJIT worker.
+dofile("HeadlessWrapper.lua")
+assert(build, "PoB2 failed to initialize")
+-- 0.28.0 ships Maligaro's Extraction but omits its arm from incursionlimb.lua.
+-- Supply only the missing base in this worker, for both import and XML reload.
+-- PoB2 reads the ID, actual implicit and granted skill level from the item.
+do
+	local data = build.data
+	local id, name = "Metadata/Items/MaligarosPerfectionArm", "Maligaro's Perfection"
+	if not data.itemBases[id] and not data.itemBasesByName[name] then
+		local base = {
+			id = id, name = name, type = "Transcendent Limb", subType = "Transcendent Arm",
+			tags = { default = true }, req = {}, implicitLines = {}, implicitModTypes = {},
+		}
+		data.itemBases[id] = base
+		data.itemBasesByName[name] = { base }
+	end
+end
+
+-- Reject a conversion dialog before a result from the preceding build can escape.
+local function loadDisposable(xml)
+	local previous = build.calcsTab
+	if xml and xml ~= "" then loadBuildFromXML(xml, "Local snapshot") else newBuild() end
+	assert(not __mainObject__.promptMsg and not main.popups[1], "Build requires review")
+	assert(main.mode == "BUILD" and build.targetVersion == liveTargetVersion, "Unsupported build version")
+	assert(build.calcsTab and build.calcsTab ~= previous, "Incomplete build load")
+end
+
+local function verifyEquipment(items, equipment)
+	local active = {}
+	for _, slot in pairs(items.slots) do
+		local item = items.items[slot.selItemId]
+		if item and item.uniqueID then active[item.uniqueID] = item end
+	end
+	for _, expected in ipairs(equipment) do
+		if expected.inventoryId == "Chakra" then
+			local name = items.runeSlotOrder[expected.x + 1]
+			assert(name and items.activeItemSet[name].runeName == expected.baseType, "Rune was skipped")
+		else
+			assert(expected.id and active[expected.id], "Required item was skipped")
+			active[expected.id] = nil
+		end
+	end
+end
+
+-- Follow the normal reimport path on a disposable build. Loading the selected
+-- XML first retains its other sets, configuration and compatible skill choices.
+function importCharacter(xml, character)
+	loadDisposable(xml)
+	-- PoB2 normally deletes an equipped item from *every* set, then updates
+	-- any remaining item with a matching game ID in place. Detach just the
+	-- active references and keep planned copies in other sets/specs intact.
+	local items, protected = build.itemsTab, {}
+	local function protect(id)
+		if id and items.items[id] then protected[id] = items.items[id] end
+	end
+	for _, set in pairs(items.itemSets) do
+		if set ~= items.activeItemSet then
+			for name in pairs(items.slots) do
+				if set[name] then protect(set[name].selItemId) end
+			end
+		end
+	end
+	for _, spec in pairs(build.treeTab.specList) do
+		if spec ~= build.spec then
+			for _, id in pairs(spec.jewels) do protect(id) end
+		end
+	end
+	for _, slot in pairs(items.slots) do
+		if protected[slot.selItemId] then slot:SetSelItemId(0) end
+	end
+	local ids = {}
+	for id, item in pairs(protected) do
+		ids[id], item.uniqueID = item.uniqueID, false
+	end
+	local tab = build.importTab
+	tab.controls.charImportTreeClearJewels.state = true
+	tab.controls.charImportItemsClearItems.state = true
+	tab.controls.charImportItemsClearSkills.state = true
+	tab.controls.charImportItemsIgnoreWeaponSwap.state = false
+	tab:ImportPassiveTreeAndJewels(character)
+	tab:ImportItemsAndSkills(character)
+	for id, item in pairs(protected) do
+		assert(items.items[id] == item, "An alternate set changed during import")
+		item.uniqueID = ids[id]
+	end
+	runCallback("OnFrame")
+	assert(not __mainObject__.promptMsg and not main.popups[1], "The imported build needs review")
+	verifyEquipment(items, character.equipment)
+	assert(not string.find(tab.charImportStatus, "unrecognised", 1, true), "Unrecognised gems")
+	return build:SaveDB("code")
+end
+
+function calculate(xml)
+	loadDisposable(xml)
+	runCallback("OnFrame")
+	assert(not __mainObject__.promptMsg, __mainObject__.promptMsg)
+	local env = build.calcsTab.mainEnv
+	local output = build.calcsTab.mainOutput
+	local main = env.player.mainSkill
+	local skill = main.activeEffect.grantedEffect
+	local flags = main.activeEffect.statSet and main.activeEffect.statSet.skillFlags
+	local levels = {}
+	local slots = {}
+	local active = {}
+	local mechanicWarning
+	for name, item in pairs(env.player.itemList) do
+		if item.baseName then
+			if name == "Weapon 1" or name == "Weapon 2" then
+				name = weaponSetSlotName(name, env.weaponSet)
+			end
+			active[name] = item.baseName
+			levels[name] = item.requirements and item.requirements.level
+		end
+	end
+	for name, slot in pairs(build.itemsTab.slots) do
+		if slot.selItemId and slot.selItemId > 0 then
+			local item = build.itemsTab.items[slot.selItemId]
+			if item and build.itemsTab:IsItemValidForSlot(item, name) then
+				slots[name] = item.baseName
+				-- Stop warning automatically when upstream parses the implicit.
+				if active[name] == "Maligaro's Perfection" then
+					for _, line in ipairs(item.implicitModLines or {}) do
+						if type(line.extra) == "string" and line.extra:find("additional Impale", 1, true) then
+							mechanicWarning = "PoB2 omits the extra Impale extraction from Maligaro's Perfection."
+						end
+					end
+				end
+			end
+		end
+	end
+	local stats = {
+		life=output.Life, mana=output.Mana, dps=output.CombinedDPS or output.TotalDPS,
+		armour=output.Armour, evasion=output.Evasion, energy_shield=output.EnergyShield,
+		spirit=output.Spirit, spirit_unreserved=output.SpiritUnreserved,
+		life_regen=output.LifeRegenRecovery, mana_regen=output.ManaRegenRecovery,
+		life_leech_rate=output.LifeLeechRateTotal, mana_leech_rate=output.ManaLeechRateTotal,
+		life_on_hit=output.LifeOnHit, mana_on_hit=output.ManaOnHit,
+		strength=output.Str, dexterity=output.Dex,
+		intelligence=output.Int, skill=skill.name, weapon_set=env.weaponSet,
+		skill_id=skill.id, slots=slots, active_slots=active, level=build.characterLevel,
+		item_levels=levels,
+		mechanic_warning=mechanicWarning,
+		skill_disabled=flags and flags.disable and (main.disableReason or "Skill disabled") or nil,
+		required_strength=output.ReqStr or tonumber(output.ReqStrString),
+		required_dexterity=output.ReqDex or tonumber(output.ReqDexString),
+		required_intelligence=output.ReqInt or tonumber(output.ReqIntString),
+		speed=output.MovementSpeedMod and (output.MovementSpeedMod-1)*100,
+		effective_speed=output.EffectiveMovementSpeedMod and (output.EffectiveMovementSpeedMod-1)*100,
+	}
+	stats.mana_unreserved, stats.life_unreserved = output.ManaUnreserved, output.LifeUnreserved
+	stats.mana_cost, stats.life_cost = output.ManaCost, output.LifeCost
+	stats.mana_cost_per_second, stats.life_cost_per_second = output.ManaPerSecondCost, output.LifePerSecondCost
+	for _, element in ipairs({"Fire", "Cold", "Lightning", "Chaos"}) do
+		local key, field = element:lower(), element.."Resist"
+		stats[key] = output[field]
+		stats[key.."_uncapped"] = output[field.."Total"]
+		stats[key.."_overcap"] = output[field.."OverCap"]
+		-- CalcDefence exports the distance to the actual maximum, including cap modifiers.
+		local missing = output["Missing"..field]
+		if missing and stats[key] then stats[key.."_max"] = stats[key] + missing end
+	end
+	stats.class = build.spec.curClassName
+	stats.tree = build.spec.treeVersion
+	return stats
+end

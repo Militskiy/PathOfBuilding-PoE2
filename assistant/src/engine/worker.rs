@@ -1,0 +1,258 @@
+//! Pipe protocol. No user data, account information or scripts on the command line.
+use super::{DEMO, Info, MAX_FRAME, Request, Response, Stats, vm::Machine};
+use crate::pack::{self, millis};
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Serialize, de::DeserializeOwned};
+use std::{
+    io::{self, Read, Write},
+    path::Path,
+    process::{Child, Command, Stdio},
+    sync::mpsc::{self, Receiver, Sender},
+    thread,
+    time::{Duration, Instant},
+};
+
+fn write_packet(out: &mut impl Write, value: &impl Serialize) -> Result<()> {
+    let buf = serde_json::to_vec(value)?;
+    ensure!(buf.len() <= MAX_FRAME, "Calculator packet too large");
+    out.write_all(&(buf.len() as u32).to_le_bytes())?;
+    out.write_all(&buf)?;
+    out.flush()?;
+    Ok(())
+}
+
+fn read_packet<T: DeserializeOwned>(reader: &mut impl Read) -> Result<T> {
+    let mut prefix = [0; 4];
+    reader.read_exact(&mut prefix)?;
+    let len = u32::from_le_bytes(prefix) as usize;
+    ensure!(len > 0 && len <= MAX_FRAME, "Invalid calculator packet");
+    let mut buf = vec![0; len];
+    reader.read_exact(&mut buf)?;
+    Ok(serde_json::from_slice(&buf)?)
+}
+
+pub fn serve(path: &Path) -> Result<()> {
+    let mut stdout = io::stdout().lock();
+    let mut stdin = io::stdin().lock();
+    let load = || {
+        let bytes = pack::read_bounded(path, pack::MAX_PACK)?;
+        let verified = pack::verify(&bytes, &pack::trust_anchor()?)?;
+        Machine::new(verified)
+    };
+    let (machine, info) = match load() {
+        Ok(pair) => pair,
+        Err(e) => {
+            let reason = e.to_string();
+            write_packet(&mut stdout, &Response::Failed(reason))?;
+            return Ok(());
+        }
+    };
+    let pinned = info.digest.clone();
+    write_packet(&mut stdout, &Response::Ready(Box::new(info)))?;
+    let mut vm = Some(machine);
+    while let Ok(request) = read_packet(&mut stdin) {
+        if vm.is_none() {
+            let (fresh, reopened) = load()?;
+            ensure!(reopened.digest == pinned, "Engine changed during recovery");
+            vm = Some(fresh);
+        }
+        let response = match vm.as_ref().unwrap().handle(request) {
+            Ok(reply) => reply,
+            // Lua diagnostics may include character names or item text.
+            Err(_) => {
+                vm = None;
+                Response::Failed(
+                    "PoB2 could not process this build. Check the engine revision and input."
+                        .into(),
+                )
+            }
+        };
+        write_packet(&mut stdout, &response)?;
+    }
+    Ok(())
+}
+
+const TIMEOUT: Duration = Duration::from_secs(60);
+struct Process {
+    child: Child,
+    tx: Sender<Request>,
+    rx: Receiver<Response>,
+}
+impl Drop for Process {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+impl Process {
+    fn receive(&mut self) -> Result<Response> {
+        match self.rx.recv_timeout(TIMEOUT) {
+            Ok(Response::Failed(reason)) => bail!("{}", reason),
+            Ok(reply) => Ok(reply),
+            Err(error) => {
+                let _ = self.child.kill();
+                bail!("Calculator stopped or timed out ({error})")
+            }
+        }
+    }
+}
+
+pub struct Worker {
+    process: Process,
+    pub info: Info,
+}
+
+impl Worker {
+    pub fn spawn(path: &Path) -> Result<Self> {
+        let mut cmd = Command::new(std::env::current_exe()?);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000 | 0x00004000);
+        }
+        let path = path.canonicalize().context("Engine pack unavailable")?;
+        cmd.arg("--engine-worker")
+            .arg(&path)
+            .current_dir(path.parent().unwrap())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        // Strip inherited application configuration and process-local credentials.
+        cmd.env_clear();
+        for key in ["SystemRoot", "WINDIR", "TEMP", "TMP"] {
+            if let Some(value) = std::env::var_os(key) {
+                cmd.env(key, value);
+            }
+        }
+
+        let mut child = cmd.spawn()?;
+        let mut input = child.stdin.take().context("Calculator input unavailable")?;
+        let mut output = child
+            .stdout
+            .take()
+            .context("Calculator output unavailable")?;
+        let (tx, requests) = mpsc::channel::<Request>();
+        let (replies, rx) = mpsc::channel::<Response>();
+        thread::spawn(move || {
+            while let Ok(response) = read_packet(&mut output) {
+                if replies.send(response).is_err() {
+                    break;
+                }
+                let Ok(request) = requests.recv() else { break };
+                if write_packet(&mut input, &request).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut process = Process { child, tx, rx };
+        let Response::Ready(info) = process.receive()? else {
+            bail!("Invalid engine handshake")
+        };
+        Ok(Self {
+            process,
+            info: *info,
+        })
+    }
+
+    fn call(&mut self, req: Request) -> Result<Response> {
+        self.process
+            .tx
+            .send(req)
+            .map_err(|_| anyhow::anyhow!("Calculator stopped"))?;
+        self.process.receive()
+    }
+    pub fn calculate(&mut self, xmls: Vec<String>) -> Result<Vec<Stats>> {
+        let count = xmls.len();
+        let revisions = xmls.iter().map(pack::digest).collect::<Vec<_>>();
+        let Response::Stats(mut results) = self.call(Request::Evaluate(xmls))? else {
+            bail!("Expected measured statistics")
+        };
+        ensure!(results.len() == count, "Incomplete calculator batch");
+        for (result, build_revision) in results.iter_mut().zip(revisions) {
+            result.provenance = Some(super::Provenance {
+                source: self.info.revision.source.clone(),
+                engine_hash: self.info.digest.clone(),
+                bridge: self.info.revision.bridge,
+                build_revision,
+            });
+        }
+        Ok(results)
+    }
+    pub fn import(&mut self, previous: &str, character: serde_json::Value) -> Result<String> {
+        let Response::Build(xml) = self.call(Request::Import {
+            previous: previous.into(),
+            character,
+        })?
+        else {
+            bail!("Expected an imported build")
+        };
+        Ok(xml)
+    }
+    pub fn round_trip(&mut self, xml: &str) -> Result<String> {
+        let Response::Build(xml) = self.call(Request::RoundTrip(xml.into()))? else {
+            bail!("Expected a saved build")
+        };
+        Ok(xml)
+    }
+    pub fn control(&mut self) -> Result<Vec<Stats>> {
+        let changed = DEMO.replace("+15 to maximum Life", "+45 to maximum Life");
+        let stats = self.calculate(vec![DEMO.into(), changed, DEMO.into()])?;
+        ensure!(
+            stats[0] == stats[2],
+            "PoB2 calculator state changed between builds"
+        );
+        ensure!(
+            stats[0].skill == "Blade of Night"
+                && stats[0].stat("dps").is_some_and(|v| v > 0.)
+                && stats[0].stat("life") == Some(71.)
+                && stats[1].stat("life") == Some(101.),
+            "Unexpected synthetic build result"
+        );
+        Ok(stats)
+    }
+    pub fn validate(&mut self) -> Result<super::Validation> {
+        let start = Instant::now();
+        let first = self.control()?;
+        let first_ms = millis(start);
+        let start = Instant::now();
+        let character: serde_json::Value =
+            serde_json::from_str(include_str!("../../fixtures/character.json"))?;
+        let initial = self.import("", character.clone())?;
+        let planned=DEMO.replace(r#"<Slot name="Boots" itemId="0"/>"#,r#"<Slot name="Boots" itemId="1"/>"#)
+            .replace("Experiment","Équipement Ω")
+            .replace("</PathOfBuilding2>",r#"<Config><Input name="conditionMoving" boolean="true"/></Config></PathOfBuilding2>"#);
+        let xml = self.import(&planned, character)?;
+        let saved = self.round_trip(&xml)?;
+        let doc = crate::build::parse(&saved)?;
+        ensure!(
+            crate::build::slot_raw(&doc, "2", "Boots").is_some_and(|s| s.contains("Trial Step"))
+                && saved.contains("Équipement Ω")
+                && saved.contains("conditionMoving"),
+            "Lost plan or configuration"
+        );
+        let check = self.calculate(vec![xml, saved, DEMO.into(), initial])?;
+        ensure!(
+            check[0].equivalent(&check[1])
+                && check[0].level == 47
+                && check[0].skill == "Spark"
+                && check[3].skill == "Spark"
+                && check[0]
+                    .slots
+                    .get("Ring 1")
+                    .is_some_and(|s| s == "Iron Ring"),
+            "Character import or reload failed"
+        );
+        ensure!(
+            check[2] == first[0] && self.control()? == first,
+            "Shared state across characters"
+        );
+        Ok(super::Validation {
+            life: first.iter().map(|s| s.stat("life")).collect(),
+            skill: first[0].skill.clone(),
+            dps: first[0].stat("dps"),
+            other: check[0].skill.clone(),
+            first_batch_ms: first_ms,
+            validate_reload_ms: millis(start),
+        })
+    }
+}

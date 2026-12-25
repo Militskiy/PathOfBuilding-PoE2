@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build ascendClassName="None" characterLevelAutoMode="true" className="Ranger" level="1" mainSocketGroup="1" targetVersion="0_1" viewMode="TREE"/>
+  <Items activeItemSet="1" weaponSet="1">
+    <Item id="1">
+Rarity: RARE
+Trial Step
+Rough Greaves
+Item Level: 40
+Implicits: 0
++14 to maximum Life
++10% to Fire Resistance
+    </Item>
+    <Item id="2">
+Rarity: RARE
+Trial Grasp
+Stocky Mitts
+Item Level: 40
+Implicits: 0
++15 to maximum Life
+    </Item>
+    <Item id="3">
+Rarity: RARE
+Trial Edge
+Glass Shank
+Item Level: 40
+Implicits: 0
+Adds 1 to 5 Physical Damage
+    </Item>
+    <ItemSet id="1" title="Equipped" weaponSet="1">
+      <Slot name="Weapon 1" itemId="3"/>
+      <Slot name="Boots" itemId="1"/>
+      <Slot name="Gloves" itemId="2"/>
+      <Slot name="Ring 1" itemId="0"/>
+      <Slot name="Ring 2" itemId="0"/>
+    </ItemSet>
+    <ItemSet id="2" title="Experiment" weaponSet="1">
+      <Slot name="Boots" itemId="0"/>
+    </ItemSet>
+  </Items>
+  <Skills activeSkillSet="1">
+    <SkillSet id="1">
+      <Skill enabled="true" mainActiveSkill="1" set1="true" set2="true" set3="true">
+        <Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemBladeOfNight" level="1" nameSpec="Blade of Night" quality="0" skillId="BladeOfNightPlayer" variantId="BladeOfNight"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Tree activeSpec="1">
+    <Spec ascendClassId="0" classId="2" classInternalId="2" nodes="50459" treeVersion="1_0"/>
+  </Tree>
+</PathOfBuilding2>

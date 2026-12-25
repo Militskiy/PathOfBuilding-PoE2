@@ -6,7 +6,7 @@ The reference evidence column names the inspected working source or synthetic te
 | --- | --- | --- | --- | --- | --- |
 | doctor, init | cli, store | storage | fresh home | Planned M2 | first run |
 | desktop-info, seven pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | desktop | offscreen | Planned M2–6 | new shell |
-| engine | pob_engine, pob.lua, simulation, worker | engine | switch and restore | Planned M1 | new pack format |
+| engine | pob_engine, pob.lua, simulation, worker | src/engine, pack.rs | --engine-audit, repeated_real_comparisons | Verified M1 | distribution UI in M6 |
 | pob-release, pob-desktop | pob_release, pob_desktop, handoff.rs | updates | bad candidate | Superseded | one host and pack |
 | quick-loot | test_quick_loot | loot | eight blades | Planned M2 | league path |
 | ql, ql.ps1 | cli, ql.ps1 | shortcuts | brief and chat with file override | Planned M2 | recording defaults |

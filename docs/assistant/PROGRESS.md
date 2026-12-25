@@ -16,3 +16,28 @@
 **Standards** — One finding. Clarified root-relative native test commands to match upstream guidance. Ignore tests cover private settings, databases, keys and build output.
 
 **Spec** — Two findings. Split shortcuts and their intended tests in the inventory and recorded the isolated baseline invocation and timing procedure. Confirm the full clone again at integration.
+
+## 2026-12-25 · M1 · Native engine
+
+- The initial full transfer failed with an HTTP/2 stream cancellation. Git removed the incomplete folder. Retried from the verified origin over HTTP/1.1 using blob filtering, then disabled sparse checkout. Confirmed 10,455 ancestors including the original fork tip, a non-shallow clone and all 2,388 current paths materialized after M0. Older blobs can be retrieved on demand. The local milestone branch advances by reviewed fast-forward only. Upstream is read-only. Source and licence files for both release tags matched Git tree object identities after CRLF normalization (1,288 and 1,299 respectively).
+- New files in assistant include Cargo.toml, Cargo.lock, src/pack.rs, src/build.rs, src/engine/, engine/host.lua, engine/bridge.lua, scripts/New-EnginePack.ps1, examples/pack.rs, synthetic fixtures and engine tests. The Rust host embeds mlua 0.12.3 with LuaJIT 2.1.1794386141. The source loader replaces disk and socket access with a verified memory map. No licensed upstream data or generated scripts were modified. The bridge adapts the supplied assistant's reimport and calculation logic. The pack omits the upstream account and updater modules. [Build and test commands](BUILD.md) use MinGW-w64 and MSYS make.
+- M1 uses the M0 source pins, bridge schema 1 and tree 1_0. The fork pack SHA-256 with this disposable trust key is `01a5e9a3bdd4672bff7467b85545ea61bcadfb05f4679849475a64e6969bf33d`. Three consecutive cached builds reused 1,293 files and reproduced all 6,930,218 bytes. Median assembly and signing 536.35 ms on the M0 machine, separate from readback. Local files only. No download time was measured.
+- Early checks caught a missing manifest write and an attempt to start the original updater. Addressed both. Repeated calculations failed at batch 19 under the 1 GiB limit because upstream desktop garbage collection was delayed until 400%. With an earlier collection threshold and a high-water check the same limit held through 50 batches of three real calculations. An unsupported XML revision reproduced stale output before the compatibility guard. The worker now rejects bad builds and discards a failed Lua state.
+- Seven standard Rust cases passed. One opt-in stress case was run separately with a signed dev pack and passed in 25.08 s. Format, all-target check, Clippy with warnings denied and staged whitespace checks passed. Docker remained unavailable. No shared Lua changes were needed.
+
+### M1 review
+
+**Standards** — Four findings and one simplification. Verify imported equipment identities, read the current tree declaration from GameVersions and cross-check at runtime, distinguish missing modules from syntax failures, and attach typed validation data. Removed the redundant planning flag.
+
+**Spec** — Five findings. Reject unsupported and malformed XML without poisoning the next request. Exercise a Windows share lock on the actual atomic commit and reopen the saved selection. Validate the first import and reimport with a shared inactive item, Unicode set title and configuration. Stamp measurements with calculator source, pack digest, bridge and build revision. The broader account and equipment matrix belongs to M3.
+
+### Three end-to-end trials
+
+Unchanged x64 host SHA-256 `232c041ec72eba313ee7c8ce3530a04ad776cbe6727349cf5bb01592a0d6d0a0`. The two release packs returned 71 → 101 → 71 life, 0.47984375 Blade of Night DPS on the unchanged Ranger and a separately imported level 47 Spark character. The dev baseline passed the same control and reload checks. No external runtime on PATH.
+
+| Pack | Verification ms | In-memory extraction ms | Cold Lua init ms | First batch ms | Warm batch ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.27.0 | 6.65 | 75.05 | 1685.11 | 372.50 | 425.32 |
+| 0.28.0 | 6.44 | 76.43 | 1660.45 | 375.72 | 449.50 |
+
+All figures are local medians. A batch contains three calculations. Warm values are medians of seven batches per trial. Installation staged in 188.96 ms, validated in 3785.23 ms and committed in 3.15 ms. Recovery validated in 3461.00 ms and committed in 3.65 ms. The old worker ran 10, 10, 10 batches during installation in the three trials. Each trial rejected malformed, wrongly signed, altered and intentionally broken packs, rejected an interrupted activation, reopened the previous valid selection, rolled back and preserved the original XML. Next gate is the offline league-only desktop and loot history.
