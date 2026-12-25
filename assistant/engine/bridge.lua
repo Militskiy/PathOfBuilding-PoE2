@@ -78,6 +78,9 @@ function importCharacter(xml, character)
 	tab.controls.charImportItemsClearItems.state = true
 	tab.controls.charImportItemsClearSkills.state = true
 	tab.controls.charImportItemsIgnoreWeaponSwap.state = false
+	-- Quest placeholders come from the new response. Keep explicit configuration
+	-- inputs and other config sets, clear only the old imported placeholder.
+	build.configTab.placeholder.configBossFaceBroken = nil
 	tab:ImportPassiveTreeAndJewels(character)
 	tab:ImportItemsAndSkills(character)
 	for id, item in pairs(protected) do
@@ -87,6 +90,53 @@ function importCharacter(xml, character)
 	runCallback("OnFrame")
 	assert(not __mainObject__.promptMsg and not main.popups[1], "The imported build needs review")
 	verifyEquipment(items, character.equipment)
+	-- A missing level must not silently turn an ordinary skill into a level-20
+	-- gem. Corroborate implicit attacks with the pinned weapon pair, and grants
+	-- with the actual equipped skills. Supports can legitimately be unlevelled.
+	local implicit = {}
+	for set = 1, items:GetWeaponSetCount() do
+		local mainItem = items.items[items.activeItemSet[weaponSetSlotName("Weapon 1", set)].selItemId]
+		local offItem = items.items[items.activeItemSet[weaponSetSlotName("Weapon 2", set)].selItemId]
+		local mainSkills, offSkills = itemLib.getDefaultSkills(mainItem, offItem)
+		for _, gems in ipairs({ mainSkills, offSkills }) do
+			for _, gem in ipairs(gems) do
+				if gem then implicit[gem.name] = true end
+			end
+		end
+	end
+	for _, slot in pairs(items.slots) do
+		local item = items.items[slot.selItemId]
+		for _, grant in ipairs(item and item.grantedSkills or {}) do
+			local skill = build.data.skills[grant.skillId]
+			if skill and skill.fromItem then implicit[skill.name] = true end
+		end
+	end
+	for _, gem in ipairs(character.skills) do
+		local verified = implicit[gem.typeLine]
+		for _, prop in ipairs(gem.properties or {}) do
+			if prop.name == "Level" then verified = true end
+		end
+		assert(verified, "Missing active gem level")
+	end
+	for _, jewel in ipairs(character.jewels) do
+		local nodeId = build.latestTree.jewelSlots[jewel.x + 1]
+		local id = nodeId and build.spec.jewels[nodeId]
+		assert(id and items.items[id] and items.items[id].uniqueID == jewel.id, "Jewel was skipped")
+	end
+	local expected = {}
+	for _, id in ipairs(character.passives.hashes) do expected[id] = true end
+	for _, list in pairs(character.passives.specialisations) do
+		for _, id in ipairs(list) do
+			local node = build.spec.allocNodes[id]
+			assert(node and node.type ~= "ClassStart" and node.type ~= "AscendClassStart"
+				and not node.ascendancyName, "Invalid weapon-set passive")
+			expected[id] = true
+		end
+	end
+	for id, node in pairs(build.spec.allocNodes) do
+		assert(expected[id] or node.type == "ClassStart" or node.type == "AscendClassStart"
+			or node.isGrantedPassive or node.isFreeAllocate, "Unexpected retained passive")
+	end
 	assert(not string.find(tab.charImportStatus, "unrecognised", 1, true), "Unrecognised gems")
 	return build:SaveDB("code")
 end

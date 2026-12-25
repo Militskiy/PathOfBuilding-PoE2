@@ -28,7 +28,9 @@ pub(super) fn choice<T: PartialEq + Clone>(
             for (key, value) in options {
                 ui.selectable_value(selected, key.clone(), value);
             }
-        });
+        })
+        .response
+        .on_hover_text(text);
     *selected != old
 }
 pub(super) fn field(ui: &mut Ui, r: Rect, name: &str) {
@@ -121,6 +123,7 @@ impl Assistant {
         match self.page {
             Page::Quick => self.quick_controls(ui, r),
             Page::History => self.history_controls(ui, r),
+            Page::Upgrade => self.upgrade_controls(ui, r),
             _ => label(
                 ui.painter(),
                 r.left_center() + vec2(18., 0.),
@@ -305,7 +308,7 @@ impl Assistant {
             }
         }
         choices.push((String::new(), "Choose another league…".into()));
-        let area = rect(x + 58., y, 238., 34.);
+        let area = rect(x + 58., y, 238f32.min(r.width() - pad * 2. - 418.), 34.);
         if choice(
             ui,
             area,
@@ -319,6 +322,18 @@ impl Assistant {
             } else {
                 self.set_league(ui.ctx(), selected)
             }
+        }
+        if self.page == Page::Upgrade
+            && button(
+                ui,
+                rect(area.right() + 10., y, 142., 34.),
+                "add",
+                "+ Add character",
+                false,
+                !self.busy,
+            )
+        {
+            self.open_character()
         }
         if button(
             ui,

@@ -288,9 +288,9 @@ pub fn read(
             );
             let ids = db
                 .prepare(
-                    "SELECT id FROM drops WHERE league=? AND owner='' ORDER BY id DESC LIMIT ?",
+                    "SELECT id FROM drops WHERE league=? AND (owner='' OR owner=?) ORDER BY id DESC LIMIT ?",
                 )?
-                .query_map(params![name, limit], |r| r.get(0))?
+                .query_map(params![name, owner, limit], |r| r.get(0))?
                 .collect::<rusqlite::Result<Vec<i64>>>()?;
             history::replay(db, name, owner, &ids)
         }

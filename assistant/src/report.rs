@@ -77,6 +77,8 @@ pub struct Row {
     pub loot_id: Option<i64>,
     pub cells: Vec<Cell>,
     pub detail: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub expanded: bool,
     pub warnings: Vec<String>,
     pub search: Option<Search>,
     pub source: String,
@@ -531,6 +533,19 @@ impl Table {
                 text.push_str(&format!(" {}", escape(n)))
             }
             text.push_str(" |\n");
+        }
+        for row in self.rows.iter().filter(|r| r.expanded) {
+            let label = row
+                .cells
+                .iter()
+                .take(2)
+                .map(|c| escape(&c.text))
+                .collect::<Vec<_>>()
+                .join(" · ");
+            text.push_str(&format!("\n### {label}\n\n"));
+            for line in row.detail.lines() {
+                text.push_str(&format!("- {}\n", escape(line)))
+            }
         }
         text
     }

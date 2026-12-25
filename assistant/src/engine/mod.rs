@@ -89,3 +89,61 @@ pub struct Validation {
     pub first_batch_ms: f64,
     pub validate_reload_ms: f64,
 }
+
+/// A desktop session starts its calculator on the first explicit request. Jobs
+/// share one warm process per selected pack. A failed operation evicts it.
+#[derive(Clone, Default)]
+pub struct Runtime(std::sync::Arc<std::sync::Mutex<Option<Running>>>);
+struct Running {
+    directory: std::path::PathBuf,
+    active: String,
+    process: worker::Worker,
+}
+#[derive(Debug)]
+pub struct Unavailable(String);
+impl std::fmt::Display for Unavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Calculator unavailable. {}", self.0)
+    }
+}
+impl std::error::Error for Unavailable {}
+impl Runtime {
+    pub fn run<T>(
+        &self,
+        home: &std::path::Path,
+        task: impl FnOnce(&mut worker::Worker) -> anyhow::Result<T>,
+    ) -> anyhow::Result<T> {
+        let mut current = self
+            .0
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Calculator stopped. Restart the application."))?;
+        let installation = update::Installation::new(home)?;
+        let active = installation
+            .selection()
+            .map_err(|e| Unavailable(e.to_string()))?
+            .active;
+        if current
+            .as_ref()
+            .is_none_or(|s| s.active != active || s.directory != installation.directory)
+        {
+            *current = None;
+            let process = installation
+                .open()
+                .map_err(|e| Unavailable(e.to_string()))?;
+            anyhow::ensure!(
+                active == "baseline" || process.info.digest == active,
+                "Engine changed. Retry with the new version."
+            );
+            *current = Some(Running {
+                directory: installation.directory,
+                active,
+                process,
+            });
+        }
+        let result = task(&mut current.as_mut().unwrap().process);
+        if result.is_err() {
+            *current = None
+        }
+        result
+    }
+}

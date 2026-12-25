@@ -273,8 +273,11 @@ pub fn icon(p: &Painter, page: Page, c: Pos2, color: Color32) {
 
 pub fn pill_color(value: &str) -> Color32 {
     match value.to_lowercase().as_str() {
-        "keep" | "upgrade" | "current" | "observed asks" => TEAL,
-        "review" | "hold" | "stale" | "check minimums" => AMBER,
+        "keep" | "faster" | "more life" | "more dps" | "upgrade" | "current" | "observed asks" => {
+            TEAL
+        }
+        "review" | "requirements" | "slower" | "loses cap" | "review loss" | "hold" | "stale"
+        | "check minimums" => AMBER,
         "unavailable" | "disenchant" => rgb(193, 162, 236),
         "sell" | "unique" | "ask" | "buy/sell mid" => GOLD,
         "trade avg" | "via div" | "via chaos" => TEAL,

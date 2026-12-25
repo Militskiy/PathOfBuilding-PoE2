@@ -1,4 +1,5 @@
 //! Console dispatch is also exercised in-process by the offline benchmark.
+mod characters;
 mod drops;
 use crate::{input::WindowsHistory, storage};
 use anyhow::Result;
@@ -26,6 +27,15 @@ pub enum Command {
     Doctor,
     Init,
     DesktopInfo,
+    /// Saved summaries in a single league or across all leagues.
+    #[command(visible_aliases=["character-list","builds"])]
+    Characters(characters::Characters),
+    AccountSession(characters::Session),
+    CharacterSync(characters::Sync),
+    Sync(characters::FileBuild),
+    BuildSync(characters::BuildSync),
+    Simulate(characters::Sim),
+    GearCheck(characters::Check),
     /// Check English copies once, with no calculator or login.
     QuickLoot(drops::Quick),
     /// Brief Quick Loot. Defaults to one history read and local recording.
@@ -71,6 +81,13 @@ impl Cli {
                     "pages":crate::desktop::Page::ALL.map(|p|p.title()),"quick_loot":"offline","engine":{"runtime":true,"started":false}}),
                 )
             }
+            Command::Characters(args) => args.call(&home),
+            Command::AccountSession(args) => args.call(&home),
+            Command::CharacterSync(args) => args.call(&home, at),
+            Command::Sync(args) => args.call(&home, at),
+            Command::BuildSync(args) => args.call(&home, at),
+            Command::Simulate(args) => args.call(&home),
+            Command::GearCheck(args) => args.call(&home, at),
             Command::QuickLoot(args) => {
                 args.call(&home, &mut WindowsHistory, self.desktop, false, at)
             }

@@ -12,7 +12,7 @@ use std::{
 };
 
 pub const APPLICATION_ID: i32 = 0x504f4232;
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("builds.sql")];
 pub fn default_home() -> Result<PathBuf> {
     Ok(PathBuf::from(
         std::env::var_os("LOCALAPPDATA").context("Choose an assistant data folder with --home")?,
@@ -98,6 +98,23 @@ pub fn open(home: &Path, write: bool) -> Result<Connection> {
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?
     };
+    // A read-only preview of an older assistant home must not migrate the
+    // player's file. Upgrade a transactionally consistent private copy instead.
+    if !write
+        && !transient
+        && conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))?
+            < MIGRATIONS.len() as u32
+    {
+        let mut memory = Connection::open_in_memory()?;
+        let backup = rusqlite::backup::Backup::new(&conn, &mut memory)?;
+        ensure!(
+            matches!(backup.step(-1)?, rusqlite::backup::StepResult::Done),
+            "Storage is busy. Retry when the other writer finishes."
+        );
+        drop(backup);
+        initialize(&mut memory, true)?;
+        conn = memory;
+    }
     initialize(&mut conn, write || transient)?;
     if !write {
         conn.pragma_update(None, "query_only", true)?;

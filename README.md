@@ -7,6 +7,8 @@ PoE2 Assistant is an independent fork of [Path of Building 2 Community](https://
 
 The [Windows assistant roadmap](docs/assistant/README.md) tracks development of the Rust desktop, independently replaceable PoB2 calculator and native account workflow. See [verified progress](docs/assistant/PROGRESS.md) before relying on a feature. No fork release is published here.
 
+Try the [offline sample and gear checks](docs/assistant/BUILD.md#character-and-gear-checks) from a local build. Upgrade Check also supports native Path of Exile consent. [Account notes](docs/assistant/GGG.md) describe the public-client warning, read-only scope and synthetic verification.
+
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 ---

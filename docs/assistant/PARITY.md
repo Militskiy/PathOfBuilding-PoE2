@@ -15,11 +15,11 @@ The reference evidence column names the inspected working source or synthetic te
 | loot-history, loot-compare | loot_history | src/loot/history | version isolation and ID replay | Verified M2 | — |
 | quick-compare | cli | src/loot/history | directional cost reports | Verified M2 | — |
 | loot-prices | loot_prices, valuation | src/price | spread, stale, overlap, standout, scopes | Verified M2 | exchange snapshot import in M4 |
-| gear-check, simulate | simulation, test_loadout | gear | two rings | Planned M3 | real PoB |
-| character-list, characters | roster, desktop | roster | cross league | Planned M3 | roster only |
-| account-session, character-sync | account, account_session, test_character_import | account | PKCE and atomic sync | Planned M3 | live blocked |
+| gear-check, simulate | simulation, test_loadout | gear | calculator, characters | Verified M3 | unsupported modifiers flagged |
+| character-list, characters | roster, desktop | account and snapshots | cross-league and roster-only tests | Verified M3 | local summaries by default |
+| account-session, character-sync | account, account_session, test_character_import | account and snapshots | synthetic PKCE and signed calculator | Verified synthetic M3 | live sign-in excluded |
 | character-page, Desktop response listener, log watcher | roster, pob_handoff, pob_window | account | no background login | Superseded | preserve old data |
-| builds, build-sync, sync | build_sync, store | snapshots | preview and Undo | Planned M3–5 | supplied imports |
+| builds, build-sync, sync | build_sync, store | snapshots | preview receipt and atomic Undo | Verified M3 | local XML and build codes, no external app discovery |
 | market-open | trade_urls, trade.rs | src/trade | bounded share decoding and scope | Verified M2 | browser opening by player only |
 | market-status, market-refresh | market_cache | cache | conditional retry | Planned M4 | provider coverage |
 | market-bases | market_index | market | exact levels | Planned M4 | catalog |

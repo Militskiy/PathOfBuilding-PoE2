@@ -5,6 +5,7 @@ mod panels;
 #[cfg(test)]
 mod render;
 mod theme;
+mod upgrade;
 use crate::{
     input::WindowsHistory,
     loot::{self, Options, Source, history},
@@ -152,6 +153,7 @@ impl Form {
 }
 enum Reply {
     Startup(Vec<String>),
+    Upgrade(Box<upgrade::Answer>),
     Table(Table),
     Quick(Table, Arc<(loot::Run, Options)>),
     Message(String),
@@ -235,6 +237,7 @@ struct Assistant {
     busy: bool,
     elapsed: Duration,
     upgrade_ids: Vec<i64>,
+    upgrade: upgrade::Form,
     engine_dialog: bool,
 }
 impl Assistant {
@@ -266,6 +269,7 @@ impl Assistant {
             busy: false,
             elapsed: Duration::ZERO,
             upgrade_ids: vec![],
+            upgrade: upgrade::Form::default(),
             engine_dialog: false,
         }
     }
@@ -324,20 +328,23 @@ impl Assistant {
             self.leagues.push(self.league.clone())
         }
         self.upgrade_ids.clear();
+        self.upgrade.reset_league();
         self.form.owner.clear();
         self.new_league.clear();
         self.choose = false;
         self.switch(ctx, self.page);
     }
     fn switch(&mut self, ctx: &Context, page: Page) {
+        self.upgrade.leave();
         self.page = page;
         self.clear_results();
-        if !self.league.is_empty() {
+        if !self.league.is_empty() || page == Page::Upgrade {
             self.preview(ctx)
         }
     }
     fn clear_results(&mut self) {
         self.invalidate();
+        self.upgrade.cancel();
         self.batch = None;
         self.row = None;
         self.sample = None;
@@ -362,6 +369,7 @@ impl Assistant {
                 },
                 Source::Recent(25),
             ),
+            Page::Upgrade => self.load_characters(ctx),
             Page::History => self.job(ctx, move |home| {
                 let h = history::list(&storage::open(&home, false)?, &name, &owner, "", u32::MAX)?;
                 Ok(Reply::Table(Table::history(&h, storage::now())))
@@ -411,6 +419,7 @@ impl Assistant {
             self.elapsed = msg.elapsed;
             self.busy = false;
             match msg.result {
+                Ok(Reply::Upgrade(message)) => self.upgrade_reply(ctx, *message),
                 Ok(Reply::Startup(choices)) => {
                     self.leagues = choices;
                     if let Some(first) = self.leagues.first().cloned() {
@@ -497,6 +506,7 @@ impl Assistant {
         self.pump(ui.ctx());
         self.panels(ui);
         self.dialogs(ui.ctx());
+        self.character_dialog(ui.ctx());
     }
 }
 impl eframe::App for Assistant {

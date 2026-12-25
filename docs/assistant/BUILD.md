@@ -98,3 +98,25 @@ cargo test --manifest-path $manifest --locked --release --lib desktop::preview
 The ql shortcut defaults to brief recorded checks. The accompanying ql.ps1 uses chat output. Passing a file replaces the history request. Markdown and structured results preserve numeric sorting values and original units. The companion equipment sheet is saved only for explicit recording and excludes currency stacks. Quick-compare accepts two saved IDs and a league. Use --spent-ex only to explicitly report a crafting cost. No wallet mutation follows. Storage lives under LOCALAPPDATA/PoB2-optimizer/v1 or the chosen --home directory. A missing read-only database uses an in-memory schema.
 
 For a reviewed sample, use loot-prices with the league, key, full Instant Buyout URL, --observed-at with time zone or --seen-now, and --asks ex=10 ex=10 ex=11. Use --matches 0 only for a verified empty result. Add --broader with the matching relaxed link. The app preserves observation history, treats 15 minutes as the review threshold and hides 24-hour-old ballparks. The local adapter uses the supported PoB2 filter IDs and a relaxed preset adapted from Exiled Exchange 2. See assistant/third_party/Exiled-Exchange-2.LICENSE.
+
+## Character and gear checks
+
+Use a signed pack matching the included bridge. Install it next to the executable as `baseline.pack`. Keep `POB2_ENGINE_PUBLIC_KEY` set while compiling Rust. Use a fresh isolated home for these examples.
+
+```powershell
+$env:POB2_TEST_PACK = (Resolve-Path "$bin/baseline.pack").Path
+cargo test --manifest-path $manifest --locked --release --test calculator
+cargo test --manifest-path $manifest --locked --test characters
+& $app --home $data account-session
+& $app --home $data character-sync Example --league Practice --fixture assistant/fixtures/complete.json --preview
+& $app --home $data character-sync Example --league Practice --fixture assistant/fixtures/complete.json
+& $app --home $data character-list --league Practice
+& $app --home $data simulate Example --league Practice --skill Fireball
+& $app --home $data quick-loot --league Practice --file assistant/fixtures/ring.txt --record --offline --no-prices
+& $app --home $data gear-check Example --league Practice --recent 1 --estimates
+& $app --home $data gear-check Example --league Practice --loot-id 1 --table
+```
+
+Open Upgrade Check, choose Add character and Preview offline sample to try the signed calculator without network access. The Practice fixture is kept separate from account links. Save it, check some drops, select saved items and choose Compare. Stats only gives parsed item differences without simulation. Measured results show the equipped totals and compare the changed slots without socket bonuses. Open an item for requirements, defenses, sustain and planned socket effects.
+
+`build-sync NAME --league LEAGUE --file PATH` previews a local build. Repeat with `--apply RECEIPT` to commit that exact preview. Use `--undo` instead of an input to restore the previous snapshot. `sync NAME PATH --league LEAGUE` is a direct local import. `--estimates` permits local XML when a calculator is unavailable. The application never follows an external desktop or discovers account settings.

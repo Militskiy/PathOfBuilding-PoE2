@@ -158,11 +158,71 @@ fn preview() {
         ("history", 1280, 828),
         ("first", 1040, 740),
         ("asks", 1280, 828),
+        ("upgrade", 1280, 828),
+        ("upgrade-small", 900, 660),
+        ("consent", 1100, 760),
+        ("roster", 1100, 760),
+        ("import", 1100, 760),
+        ("account-error", 1100, 760),
     ] {
         let ctx = Context::default();
         let home = tempfile::tempdir().unwrap();
         let mut app = fixture(&ctx, home.path());
         match name {
+            "upgrade" | "upgrade-small" | "consent" | "roster" | "import" | "account-error" => {
+                app.page = Page::Upgrade;
+                app.league = "Practice".into();
+                app.leagues = vec![app.league.clone()];
+                let xml = crate::engine::DEMO.replace("level=\"1\" main", "level=\"75\" main");
+                let p = crate::snapshots::local("Practice", "Sample", None, &xml, None).unwrap();
+                let mut summary = p.summary().unwrap();
+                summary.synced = AT;
+                summary.undo = true;
+                app.upgrade_reply(
+                    &ctx,
+                    super::upgrade::Answer::Ready(
+                        vec![summary],
+                        Arc::new(crate::account::Account::local(home.path())),
+                    ),
+                );
+                let data = root.join("upgrade-data.json");
+                if data.exists() {
+                    app.table = serde_json::from_slice(&std::fs::read(data).unwrap()).unwrap()
+                }
+                if !name.starts_with("upgrade") {
+                    app.open_character();
+                    if name == "roster" {
+                        let raw: serde_json::Value =
+                            serde_json::from_str(include_str!("../../fixtures/character.json"))
+                                .unwrap();
+                        let first =
+                            crate::account::Member::parse(&crate::item::hash("fixture"), &raw)
+                                .unwrap();
+                        let second = crate::account::Member {
+                            name: "ExampleTwo".into(),
+                            level: 70,
+                            league: "Permanent".into(),
+                            ..first.clone()
+                        };
+                        app.upgrade.roster = Some(crate::account::Roster {
+                            members: vec![first, second],
+                            excluded: 0,
+                        });
+                    }
+                    if name == "import" && root.join("import-data.json").exists() {
+                        let mut p = p;
+                        p.body = serde_json::from_slice(
+                            &std::fs::read(root.join("import-data.json")).unwrap(),
+                        )
+                        .unwrap();
+                        p.name = "Example".into();
+                        app.upgrade.preview = Some(super::upgrade::Review::prepare(p).unwrap());
+                    }
+                    if name == "account-error" {
+                        app.notice = Some(Err(crate::account::Failure::Denied.to_string()))
+                    }
+                }
+            }
             "history" => {
                 app.page = Page::History;
                 let db = storage::open(home.path(), false).unwrap();

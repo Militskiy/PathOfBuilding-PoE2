@@ -1,0 +1,155 @@
+{
+  "name": "Example",
+  "league": "Practice",
+  "realm": "poe2",
+  "level": 47,
+  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "class": "Ranger",
+  "equipment": [
+    {
+      "inventoryId": "Ring",
+      "frameType": 2,
+      "baseType": "Iron Ring",
+      "name": "Example Touch",
+      "typeLine": "Iron Ring",
+      "ilvl": 45,
+      "identified": true,
+      "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "explicitMods": [
+        "+30 to maximum Life"
+      ]
+    },
+    {
+      "inventoryId": "IncursionArmLeft",
+      "frameType": 0,
+      "name": "",
+      "identified": true,
+      "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "typeLine": "Maligaro's Perfection",
+      "baseType": "Maligaro's Perfection",
+      "ilvl": 36,
+      "implicitMods": [
+        {
+          "description": "[Impale|Extract] an additional [Impale] on [Hit]"
+        }
+      ],
+      "grantedSkills": [
+        {
+          "name": "Grants Skill",
+          "values": [
+            [
+              "Level 7 Maligaro's Extraction",
+              25
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "inventoryId": "Weapon2",
+      "frameType": 0,
+      "name": "",
+      "identified": true,
+      "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "typeLine": "Glass Shank",
+      "baseType": "Glass Shank",
+      "ilvl": 36
+    }
+  ],
+  "skills": [
+    {
+      "typeLine": "Spark",
+      "properties": [
+        {
+          "name": "Level",
+          "values": [
+            [
+              "3",
+              0
+            ]
+          ]
+        }
+      ],
+      "socketedItems": [
+        {
+          "typeLine": "Rapid Casting I",
+          "support": true,
+          "properties": [
+            {
+              "name": "Level",
+              "values": [
+                [
+                  "1",
+                  0
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "typeLine": "Fireball",
+      "properties": [
+        {
+          "name": "Level",
+          "values": [
+            [
+              "1",
+              0
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "jewels": [
+    {
+      "inventoryId": "PassiveJewels",
+      "x": 4,
+      "frameType": 2,
+      "name": "Practice Eye",
+      "identified": true,
+      "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "typeLine": "Ruby",
+      "baseType": "Ruby",
+      "ilvl": 36,
+      "explicitMods": [
+        "+10 to Strength"
+      ]
+    }
+  ],
+  "passives": {
+    "hashes": [
+      50459,
+      13828,
+      1140,
+      15507,
+      48401,
+      61312,
+      21280,
+      30047,
+      18882,
+      29941,
+      28268,
+      61104,
+      60735
+    ],
+    "specialisations": {
+      "set1": [
+        56651
+      ],
+      "set2": [
+        49691
+      ]
+    },
+    "skill_overrides": {
+      "1140": {"name": "Intelligence"},
+      "15507": {"name": "Intelligence"}
+    },
+    "jewel_data": {},
+    "quest_stats": [
+      "2 Broken Boss Faces"
+    ]
+  }
+}
