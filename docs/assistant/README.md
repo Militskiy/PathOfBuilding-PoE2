@@ -1,0 +1,46 @@
+# PoE2 Assistant development guide
+
+This is the implementation plan for [our fork](https://github.com/Militskiy/PathOfBuilding-PoE2) of [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). Treat it as a specification until there is test evidence. Check the actual branch before describing anything as shipped.
+
+A player should be able to check drops immediately, compare saved loot on a character, and refresh a complete build in one action after linking. One Windows application owns the experience. The first release shows the existing assistant screens. PoB2 remains the source of game calculations.
+
+See the [implementation log](PROGRESS.md), [capability inventory](PARITY.md) and [build notes](BUILD.md). The milestones below are acceptance criteria. The log distinguishes completed checks from the historical experiments.
+
+## Where to start
+
+- [Features and parity](FEATURES.md) defines the visible UI, the behavior to carry over and the commands that stay outside navigation.
+- [Engine and updates](ENGINE.md) covers Rust, LuaJIT, upstream changes, compatibility, benchmarks and rollback.
+- [GGG integration](GGG.md) covers sign-in, character selection, sync, exchange data and what each source can prove.
+- [Verification](VERIFICATION.md) defines the fixtures, data migration, performance checks and Windows release tests.
+
+## Structure
+
+Keep the existing upstream Lua layout intact. A suggested starting point is a small Rust workspace under `assistant/` with the desktop entry point, application services, storage and an engine adapter. Follow existing project conventions where they already solve a problem. Keep the product-specific Lua bridge next to its Rust adapter. Generated upstream data stays under the control of its original generator.
+
+The UI sends a typed request to an application service. The service validates the league, character, revision and input, then runs the work off the UI thread. One typed result carries stable IDs, values, units, links, warnings and provenance. Render the interactive table, Markdown and JSON from this result. The UI never parses display text to recover prices or identities. Use the same services for command-line access, deterministic tests and future screens.
+
+Choose the least disruptive implementation for each feature after inspecting the working reference. Rust owns the installed application. Legacy Python is a development reference for behavior and tests. V1 must run on a clean Windows machine without Python, Git, an installed PoB, an external overlay or an AI session.
+
+## Milestones
+
+Work in order. Review each diff, run the matching [checks](VERIFICATION.md) and record results before starting the next step. Fix failures in code you changed. Keep service-dependent verification explicitly blocked when access is unavailable and continue the independent work.
+
+| Step | Implement | Evidence to record |
+| --- | --- | --- |
+| 0. Baseline | Verify origin, upstream, branch and revisions. Inventory the reference UI, commands, schemas, fixtures, attribution and licenses. Set up build instructions, ignored local storage and a progress log. | Clean clone identity, baseline results and a row for every existing capability with an owner and test. |
+| 1. Engine | Make a minimal Rust host load a pinned headless PoB2 pack. Stage a second revision and switch safely. | Same host binary, two versions, correct swap and restore, rejected bad pack, separate timing measurements. |
+| 2. First usable build | Rebuild the assistant shell and local storage. Deliver Quick Loot and Loot History with synthetic item batches, real parsing and the price evidence model. | One read, fast first result, private mode, duplicate and standout tests. A working offline build with no login. |
+| 3. Character and gear | Add native GGG authorization, roster, full sync and Undo. Wire Upgrade Check to the actual Lua engine. | One selected character, one complete update, both ring slots, no lost sets and no partial writes. Record fixture and live outcomes separately. |
+| 4. Market | Complete Unique Prices, Crafting Bases, Currency Exchange and Market Cache. Connect their data to Quick Loot and the Instant Buyout links. | Dynamic search, evidence, cross-currency ordering, stale handling, failed refresh and safe search tests. |
+| 5. Remaining behavior | Port the analysis, planning, stash, purchases, crafting, upgrades, runes and progression commands. Complete migration and compatibility coverage. | Parity report lists every command as verified, intentionally superseded or blocked with a concrete reason. Data restoration tested on copies. |
+| 6. Delivery | Finish the combined update control, accessibility and performance review. Build the Windows package and test it outside the checkout. | Clean first run, update and recovery, sanitized file inventory, checksums, timings and repeatable build instructions. |
+
+## Development records
+
+Create `docs/assistant/PROGRESS.md` and a small parity table with columns for capability, reference evidence, implementation, test, status and remaining gap. Add build and test commands after actually running them. For each milestone record the date, exact revisions, files changed, decisions and reasons, pass/fail/skip counts, timings, remaining risks and next step. Use synthetic examples. Protect secrets and local paths in public documentation.
+
+Keep a scoped agent guide concise. Point to these documents by task. Follow upstream conventions in `src/`, preserve contribution rules, distinguish fork downloads from upstream releases and retain the GGG non-affiliation notice. Update the main README as real functionality lands.
+
+## After parity
+
+Later work can expose the tree, item editor, gem links, configuration and calculation breakdowns one feature at a time. Reuse the saved build and engine services. Agree on each new screen and its tests first. V1 has no placeholder tabs for that backlog.

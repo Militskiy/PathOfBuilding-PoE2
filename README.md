@@ -5,7 +5,7 @@ PoE2 Assistant is an independent fork of [Path of Building 2 Community](https://
 - **What should I keep or sell?** Quick Loot shows estimated values for your league and links to Instant Buyout searches.
 - **Is it an upgrade?** Upgrade Check uses PoB2's calculations to compare a drop with your equipped gear and show the effects on damage and defenses.
 
-The redesign is in development. The Rust interface is currently maintained separately and isn't included in this repository yet. PoB2 Desktop handles sign-in and character downloads.
+The [Windows assistant roadmap](docs/assistant/README.md) tracks development of the Rust desktop, independently replaceable PoB2 calculator and native account workflow. See [verified progress](docs/assistant/PROGRESS.md) before relying on a feature. No fork release is published here.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
