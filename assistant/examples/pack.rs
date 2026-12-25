@@ -13,11 +13,27 @@ use std::{
 };
 use walkdir::WalkDir;
 
+// Also guard direct invocations of the maintainer executable. The wrapper
+// cannot check a newly created key path before the operator runs keygen.
+fn outside_checkout(dir: &Path) -> Result<()> {
+    let path = dir.canonicalize()?;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .context("Missing repository root")?
+        .canonicalize()?;
+    ensure!(
+        !path.starts_with(root) && !path.ancestors().any(|p| p.join(".git").exists()),
+        "Keep signing keys outside the repository"
+    );
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).map(PathBuf::from).collect();
     if args.len() == 2 && args[0] == Path::new("keygen") {
-        let dir = &args[1];
-        fs::create_dir(dir)
+        let dir = std::path::absolute(&args[1])?;
+        outside_checkout(dir.parent().context("Choose a fresh key directory")?)?;
+        fs::create_dir(&dir)
             .context("Choose a fresh development key directory outside the checkout")?;
         let key = SigningKey::generate(&mut OsRng);
         atomic_write(&dir.join("secret.key"), &key.to_bytes())?;
@@ -42,6 +58,19 @@ fn main() -> Result<()> {
         anyhow::bail!("pack SOURCE VERSION COMMIT FORK UPSTREAM BRIDGE KEYS OUTPUT CACHE")
     };
     let start = Instant::now();
+    outside_checkout(keys)?;
+    let target = std::path::absolute(output)?;
+    let parent = target.parent().context("Choose a pack filename")?;
+    let key_root = keys.canonicalize()?;
+    ensure!(
+        !parent
+            .ancestors()
+            .find(|p| p.exists())
+            .context("Missing destination")?
+            .canonicalize()?
+            .starts_with(key_root),
+        "Never write an engine pack in the signing directory"
+    );
     let key = SigningKey::from_bytes(
         read_bounded(&keys.join("secret.key"), 32)?
             .as_slice()
@@ -137,7 +166,7 @@ fn main() -> Result<()> {
         tree,
         adapter,
         bridge: BRIDGE,
-        host_major: 0,
+        host_major: env!("CARGO_PKG_VERSION_MAJOR").parse()?,
         runtime: RUNTIME.into(),
         platform: PLATFORM.into(),
     };

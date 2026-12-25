@@ -102,6 +102,11 @@ fn grant(acc: &Account) -> Result<()> {
         100,
     )
 }
+pub(crate) fn desktop_fixture() -> Arc<Account> {
+    let (api, _) = setup(vec![ok(token("first", "preview"))]);
+    grant(&api).unwrap();
+    api
+}
 #[test]
 fn registration_is_explicit_and_never_uses_saved_logins() {
     let home = tempfile::tempdir().unwrap();
@@ -289,6 +294,8 @@ fn complete_response_only_to_matching_subject_and_character() {
         ("passives", json!({})),
         ("deleted", json!(true)),
         ("inventory", json!([])),
+        ("squire", json!([{}])),
+        ("squire", json!({})),
     ] {
         let mut raw = fixture();
         raw[k] = v;
@@ -302,6 +309,8 @@ fn complete_response_only_to_matching_subject_and_character() {
         assert!(parse(raw).is_ok());
     }
     let mut raw = fixture();
+    raw["squire"] = json!([]);
+    assert_eq!(parse(raw.clone()).unwrap().digest(), original.digest());
     raw["equipment"][0]["access_token"] = json!("marker");
     assert!(parse(raw).is_err());
     let mut raw = fixture();
@@ -384,4 +393,31 @@ fn selected_character_uses_a_single_encoded_path_segment_and_same_account() {
     assert!(a.for_current(0, &member.account, || Ok(())).is_ok());
     a.sign_out();
     assert!(a.for_current(0, &member.account, || Ok(())).is_err());
+}
+
+/// A grant, renewal, roster and three responses. Never launch a browser or
+/// a listener in a desktop test. The loopback protocol has its own tests.
+pub(crate) fn linked_run() -> (Arc<Account>, impl Fn() -> Vec<String>) {
+    let mut profile = fixture();
+    profile["realm"] = json!("pc");
+    let mut row = profile.clone();
+    for field in ["equipment", "jewels", "skills", "passives"] {
+        row.as_object_mut().unwrap().remove(field);
+    }
+    let mut rotated = token("second", "synthetic-subject-17");
+    rotated["expires_in"] = json!(36000);
+    let mut changed = profile.clone();
+    changed["equipment"][0]["explicitMods"] = json!(["+60 to maximum Life"]);
+    let mut unsupported = changed.clone();
+    unsupported["squire"] = json!([{"id":"unsupported"}]);
+    let (api, fake) = setup(vec![
+        ok(token("first", "synthetic-subject-17")),
+        ok(rotated),
+        ok(json!({"characters":[row]})),
+        ok(json!({"character":profile})),
+        ok(json!({"character":changed})),
+        ok(json!({"character":unsupported})),
+    ]);
+    grant(&api).unwrap();
+    (api, move || fake.calls.lock().unwrap().clone())
 }

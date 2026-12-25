@@ -12,6 +12,24 @@ pub(super) fn clipped(p: &Painter, r: Rect, text: &str, font: FontId, color: Col
     );
     cut
 }
+// Minimum widths leave room for the action at the far right. The numeric
+// values, sort keys and order remain those of the full table.
+fn widths(columns: &[crate::report::Column], space: f32) -> Vec<f32> {
+    let max: f32 = columns.iter().map(|c| c.width).sum();
+    let min: f32 = columns.iter().map(|c| c.compact_width).sum();
+    if space >= max || max <= min || min <= 0. {
+        return columns
+            .iter()
+            .map(|c| c.width * space / max.max(1.))
+            .collect();
+    }
+    let factor = ((space - min) / (max - min)).clamp(0., 1.);
+    let shrink = (space / min).min(1.);
+    columns
+        .iter()
+        .map(|c| (c.compact_width + (c.width - c.compact_width) * factor) * shrink)
+        .collect()
+}
 fn toggle(
     ui: &mut Ui,
     r: Rect,
@@ -42,6 +60,9 @@ fn toggle(
             vec![c + vec2(-4., 0.), c + vec2(-1., 3.), c + vec2(4., -4.)],
             Stroke::new(1.6, GOLD),
         ));
+    }
+    if response.has_focus() {
+        stroke(p, box_r.expand(3.), 4, TEAL);
     }
     response.on_hover_text(name).clicked()
 }
@@ -108,9 +129,10 @@ impl Assistant {
         } else {
             &self.table.summary
         };
-        clipped(
+        let summary_rect = rect(x, y + 48., edge - x, 26.);
+        let clipped_summary = clipped(
             &p,
-            rect(x, y + 48., edge - x, 26.),
+            summary_rect,
             summary,
             body(13.5),
             if self.page == Page::Cache && self.market.stamp.stale {
@@ -119,7 +141,34 @@ impl Assistant {
                 MUTED
             },
         );
+        if !self.busy && !summary.is_empty() {
+            let more = click(ui, summary_rect, "report-info");
+            more.widget_info(|| {
+                WidgetInfo::labeled(Role::Button, true, format!("Report details. {summary}"))
+            });
+            if more.has_focus() {
+                stroke(&p, summary_rect, 3, TEAL);
+            }
+            let tooltip = if clipped_summary {
+                format!("{summary}\nShow summary and notes")
+            } else {
+                "Show summary and notes".into()
+            };
+            if more.on_hover_text(tooltip).clicked() {
+                self.report_open = true;
+            }
+        }
         if self.format != Format::Table {
+            if button(
+                ui,
+                filter,
+                "copy-formatted",
+                "Copy report",
+                false,
+                !self.rendered.is_empty(),
+            ) {
+                ui.ctx().copy_text(self.rendered.clone());
+            }
             let area = rect(x, y + 82., edge - x, (r.height() - 99.).max(40.));
             let mut child = ui.new_child(
                 UiBuilder::new()
@@ -143,10 +192,11 @@ impl Assistant {
                 self.order = None;
                 self.selection.filter(q)
             }
-            if ui.input(|i| i.modifiers.command && i.key_pressed(Key::F)) {
+            if !self.dialog_open() && ui.input(|i| i.modifiers.command && i.key_pressed(Key::F)) {
                 response.request_focus();
             }
         }
+        let can_page = !self.dialog_open() && !Popup::is_any_open(ui.ctx());
         let order = self
             .order
             .get_or_insert_with(|| self.selection.order(&self.table));
@@ -185,6 +235,14 @@ impl Assistant {
         };
         let size =
             (((bottom - header_y - 34. - notes_h - 4.) / row_height).floor() as usize).max(1);
+        if can_page {
+            if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::PageDown)) {
+                self.selection.page = self.selection.page.saturating_add(1);
+            }
+            if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::PageUp)) {
+                self.selection.page = self.selection.page.saturating_sub(1);
+            }
+        }
         let show = self.selection.visible(order, size).to_vec();
         let pages = total.div_ceil(size).max(1);
         let area = rect(
@@ -236,7 +294,17 @@ impl Assistant {
             pos2(r.right() - 1., bottom),
             LINE,
         );
-        let status = if self.page.is_market() {
+        let status = if r.width() < 753. && pages > 1 {
+            if self.page.is_market() || self.selection.ids.is_empty() {
+                format!(
+                    "{total} of {} rows   ·   {} ms",
+                    self.table.rows.len(),
+                    self.elapsed.as_millis()
+                )
+            } else {
+                format!("{total} rows   ·   {} selected", self.selection.ids.len())
+            }
+        } else if self.page.is_market() {
             format!(
                 "{} of {} rows   ·   {} ms",
                 total,
@@ -252,7 +320,16 @@ impl Assistant {
                 self.elapsed.as_millis()
             )
         };
-        label(&p, pos2(x, bottom + 21.), status, body(12.5), MUTED);
+        let footer_w = if pages > 1 {
+            r.center().x - x - 102.
+        } else {
+            edge - x - 140.
+        };
+        let footer = rect(x, bottom + 7., footer_w, 28.);
+        if clipped(&p, footer, &status, body(12.5), MUTED) {
+            ui.interact(footer, ui.scope_id().with("rows"), Sense::hover())
+                .on_hover_text(status);
+        }
         if pages > 1 {
             let mid = r.center().x;
             if button(
@@ -300,9 +377,10 @@ impl Assistant {
         let left_pad = if check { 43. } else { 16. };
         let quotes = self.page == Page::Exchange;
         let end = if asks || quotes { 76. } else { 12. };
-        let defined: f32 = self.table.columns.iter().map(|c| c.width).sum();
-        let scale = ((area.width() - left_pad - end) / defined.max(1.)).max(0.75);
-        let w = area.width().max(defined * scale + left_pad + end);
+        let w = area.width();
+        let sizes = widths(&self.table.columns, w - left_pad - end);
+        let compact = area.width() < 745.;
+        let gap = if compact { 5. } else { 7. };
         let mut child = ui.new_child(
             UiBuilder::new()
                 .id_salt(("grid", self.page))
@@ -349,7 +427,7 @@ impl Assistant {
                     }
                 }
                 for (i, column) in self.table.columns.iter().enumerate() {
-                    let cell = rect(x, header.top(), column.width * scale - 4., 34.);
+                    let cell = rect(x, header.top(), sizes[i] - gap, 34.);
                     let response = click(ui, cell, ("sort", i));
                     response.widget_info(|| {
                         WidgetInfo::labeled(Role::Button, true, format!("Sort by {}", column.title))
@@ -362,7 +440,7 @@ impl Assistant {
                     clipped(
                         &p,
                         cell,
-                        &format!("{}{mark}", column.title.to_uppercase()),
+                        &format!("{}{mark}", column.heading(cell.width())),
                         strong(11.),
                         if response.has_focus() || response.hovered() || !mark.is_empty() {
                             GOLD
@@ -370,6 +448,9 @@ impl Assistant {
                             MUTED
                         },
                     );
+                    if response.has_focus() {
+                        stroke(&p, cell.shrink(1.), 3, TEAL);
+                    }
                     if response
                         .on_hover_text(format!("Sort all rows by {}", column.title))
                         .clicked()
@@ -377,7 +458,7 @@ impl Assistant {
                         self.order = None;
                         self.selection.sort_by(i, column.numeric);
                     }
-                    x += column.width * scale;
+                    x += sizes[i];
                 }
                 if asks || quotes {
                     label(
@@ -422,7 +503,7 @@ impl Assistant {
                     }
                     let mut x = r.left() + left_pad;
                     for (j, (c, column)) in row.cells.iter().zip(&self.table.columns).enumerate() {
-                        let cell = rect(x, y, column.width * scale - 7., line_h);
+                        let cell = rect(x, y, sizes[j] - gap, line_h);
                         let interactive = j == 0 || c.url.is_some();
                         let response = if interactive {
                             click(ui, cell, ("cell", &row.id, j))
@@ -435,11 +516,11 @@ impl Assistant {
                         };
                         let focus = response.has_focus() || interactive && response.hovered();
                         let font = if c.badge {
-                            strong(12.5)
+                            strong(if compact { 11.5 } else { 12.5 })
                         } else if j == 0 || c.url.is_some() {
-                            strong(13.5)
+                            strong(if compact { 12.5 } else { 13.5 })
                         } else {
-                            body(13.5)
+                            body(if compact { 12.5 } else { 13.5 })
                         };
                         let color = if focus
                             || self.page.is_market()
@@ -462,7 +543,19 @@ impl Assistant {
                             && let Some(rank) = row.rank
                         {
                             format!("#{rank}  {}", c.text)
-                        } else if c.url.is_some() && cell.width() >= 55. {
+                        } else if column.timestamp
+                            && cell.width() < 115.
+                            && let Some(date) = c
+                                .value
+                                .and_then(|ts| chrono::DateTime::from_timestamp(ts as i64, 0))
+                        {
+                            date.format(if cell.width() < 82. {
+                                "%d %b"
+                            } else {
+                                "%d %b %H:%M"
+                            })
+                            .to_string()
+                        } else if c.url.is_some() && cell.width() >= 62. {
                             format!("{} ↗", c.text)
                         } else {
                             c.text.clone()
@@ -488,9 +581,25 @@ impl Assistant {
                                     Role::Button,
                                     true,
                                     if c.url.is_some() {
-                                        format!("Open Instant Buyout for {}", row.cells[0].text)
+                                        format!(
+                                            "Open Instant Buyout for {} · {}",
+                                            row.cells[0].text, c.text
+                                        )
                                     } else {
-                                        format!("Details for {}", row.cells[0].text)
+                                        format!(
+                                            "Details for {}. {}",
+                                            row.cells[0].text,
+                                            row.cells
+                                                .iter()
+                                                .zip(&self.table.columns)
+                                                .skip(1)
+                                                .map(|(value, key)| format!(
+                                                    "{} {}",
+                                                    key.title, value.text
+                                                ))
+                                                .collect::<Vec<_>>()
+                                                .join(". ")
+                                        )
                                     },
                                 )
                             });
@@ -502,10 +611,10 @@ impl Assistant {
                                 }
                             }
                         }
-                        if cut || !c.hint.is_empty() || interactive {
+                        if cut || !c.hint.is_empty() || interactive || text != c.text {
                             response.on_hover_text(format!("{}\n{}", c.text, c.hint).trim());
                         }
-                        x += column.width * scale;
+                        x += sizes[j];
                     }
                     if quotes && row.id != "ex" {
                         let quote = market::Quote::from(row);

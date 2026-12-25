@@ -224,15 +224,21 @@ pub fn bases(
         league: trade::league(league)?.into(),
         can_save: true,
         columns: vec![
-            Column::text("Base", 167.),
-            Column::text("Class", 116.),
-            Column::number("Drop", 53.),
-            Column::number("iLvl", 52.),
-            Column::number("Ex equiv.", 91.),
-            Column::number("Original", 105.),
-            Column::text("Evidence", 103.),
-            Column::number("Seen UTC", 122.),
-            Column::text("Buyout", 76.),
+            Column::text("Base", 167.).narrow(113.),
+            Column::text("Class", 116.).narrow(78.),
+            Column::number("Drop", 53.).narrow(43.),
+            Column::number("iLvl", 52.).narrow(42.),
+            Column::number("Ex equiv.", 91.)
+                .narrow(67.)
+                .abbreviate(75., "EX"),
+            Column::number("Original", 105.).narrow(65.),
+            Column::text("Evidence", 103.).narrow(72.),
+            Column::time("Seen UTC", 122.)
+                .narrow(68.)
+                .abbreviate(80., "DATE"),
+            Column::text("Buyout", 76.)
+                .narrow(46.)
+                .abbreviate(52., "LINK"),
         ],
         notes: vec![
             concat!(
@@ -478,15 +484,23 @@ pub fn uniques(db: &Connection, league: &str, cat: Option<&Connection>, at: i64)
         league: trade::league(league)?.into(),
         can_save: true,
         columns: vec![
-            Column::text("Unique", 134.),
-            Column::text("Base", 114.),
-            Column::text("Variant", 87.),
-            Column::number("Ex equiv.", 85.),
-            Column::number("Original", 81.),
-            Column::text("Evidence", 100.),
-            Column::number("Listings", 74.),
-            Column::number("Seen UTC", 119.),
-            Column::text("Buyout", 74.),
+            Column::text("Unique", 134.).narrow(102.),
+            Column::text("Base", 114.).narrow(74.),
+            Column::text("Variant", 87.).narrow(58.),
+            Column::number("Ex equiv.", 85.)
+                .narrow(65.)
+                .abbreviate(75., "EX"),
+            Column::number("Original", 81.).narrow(68.),
+            Column::text("Evidence", 100.).narrow(72.),
+            Column::number("Listings", 74.)
+                .narrow(45.)
+                .abbreviate(51., "LIST"),
+            Column::time("Seen UTC", 119.)
+                .narrow(66.)
+                .abbreviate(80., "DATE"),
+            Column::text("Buyout", 74.)
+                .narrow(44.)
+                .abbreviate(52., "LINK"),
         ],
         notes: vec![
             concat!(
@@ -606,13 +620,19 @@ pub fn currencies(
         ),
         league: league.into(),
         columns: vec![
-            Column::text("Currency", 171.),
-            Column::number("Avg Ex", 78.),
-            Column::text("Basis", 101.),
-            Column::text("Range or quotes", 137.),
-            Column::number("Volume", 74.),
-            Column::number("Seen UTC", 115.),
-            Column::text("Route", 106.),
+            Column::text("Currency", 171.).narrow(109.),
+            Column::number("Avg Ex", 78.).narrow(62.),
+            Column::text("Basis", 101.).narrow(76.),
+            Column::text("Range or quotes", 137.)
+                .narrow(82.)
+                .abbreviate(120., "RANGE"),
+            Column::number("Volume", 74.)
+                .narrow(55.)
+                .abbreviate(65., "VOL"),
+            Column::time("Seen UTC", 115.)
+                .narrow(73.)
+                .abbreviate(80., "DATE"),
+            Column::text("Route", 106.).narrow(73.),
         ],
         notes: vec![
             concat!(
@@ -751,12 +771,14 @@ pub fn coverage(state: &Status) -> Table {
         summary,
         league: state.league.clone(),
         columns: vec![
-            Column::text("Category", 157.),
-            Column::text("Provider", 96.),
-            Column::number("Rows", 64.),
-            Column::number("Unpriced", 85.),
-            Column::number("Checked UTC", 133.),
-            Column::text("Coverage", 228.),
+            Column::text("Category", 157.).narrow(124.),
+            Column::text("Provider", 96.).narrow(84.),
+            Column::number("Rows", 64.).narrow(55.),
+            Column::number("Unpriced", 85.).narrow(68.),
+            Column::time("Checked UTC", 133.)
+                .narrow(100.)
+                .abbreviate(80., "DATE"),
+            Column::text("Coverage", 228.).narrow(163.),
         ],
         notes: vec![state.stamp.last_error.clone().unwrap_or_else(|| {
             concat!(

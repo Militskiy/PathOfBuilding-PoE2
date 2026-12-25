@@ -24,6 +24,7 @@ pub(super) struct Form {
     pub(super) roster: Option<Roster>,
     pub(super) preview: Option<Arc<Review>>,
     pub(super) dialog: bool,
+    pub(super) details: bool,
     cancel: Cancel,
     selection: snapshots::Selection,
     compared: Vec<i64>,
@@ -37,6 +38,7 @@ impl Form {
     pub(super) fn leave(&mut self) {
         self.cancel();
         self.dialog = false;
+        self.details = false;
         self.preview = None;
         self.compared.clear()
     }
@@ -294,8 +296,8 @@ impl Assistant {
         let account = self.upgrade.account.clone();
         let ticket = self.upgrade.selection.ticket();
         self.job(ctx, move |home| {
-            let result = snapshots::commit(
-                &mut storage::open(&home, true)?,
+            let result = snapshots::save_current(
+                &home,
                 &preview.proposal,
                 account.as_deref(),
                 &ticket,
@@ -350,13 +352,8 @@ impl Assistant {
             let p = runtime.run(&home, |worker| {
                 snapshots::download(&account, member, Some(&old), worker)
             })?;
-            let saved = snapshots::commit(
-                &mut storage::open(&home, true)?,
-                &p,
-                Some(&account),
-                &ticket,
-                storage::now(),
-            )?;
+            let saved =
+                snapshots::save_current(&home, &p, Some(&account), &ticket, storage::now())?;
             let message = if saved.duplicate {
                 "Already current. Previous undo point kept."
             } else {
@@ -521,13 +518,18 @@ impl Assistant {
         }
         let (status, color) = if self.busy {
             ("Working…".into(), MUTED)
-        } else if let Some(s) = selected {
+        } else if let Some(s) = selected.as_ref() {
             let stamp = storage::timestamp(s.synced)
                 .replace('T', " ")
                 .replace('Z', " UTC");
             if !s.conflicts.is_empty() {
                 (
-                    format!("Review {} conflicts · {stamp}", s.conflicts.len()),
+                    format!("Review slots ({}) · {stamp}", s.conflicts.len()),
+                    AMBER,
+                )
+            } else if !s.warnings.is_empty() {
+                (
+                    format!("Review notes ({}) · {stamp}", s.warnings.len()),
                     AMBER,
                 )
             } else {
@@ -539,20 +541,83 @@ impl Assistant {
         } else {
             ("No saved character".into(), MUTED)
         };
-        ui.put(
-            rect(x, y, (stats.left() - x - 6.).max(60.), 32.),
-            Label::new(RichText::new(&status).color(color).size(13.)).truncate(),
-        )
-        .on_hover_text(status);
+        let area = rect(x, y, (stats.left() - x - 6.).max(60.), 32.);
+        if selected.is_some() && !self.busy {
+            let response = click(ui, area, "saved-snapshot");
+            response.widget_info(|| {
+                WidgetInfo::labeled(
+                    Role::Button,
+                    true,
+                    format!("Saved snapshot details · {status}"),
+                )
+            });
+            if response.has_focus() || response.hovered() {
+                stroke(ui.painter(), area, 4, TEAL);
+            }
+            super::grid::clipped(
+                ui.painter(),
+                area.shrink2(vec2(12., 0.)).translate(vec2(-8., 0.)),
+                &status,
+                body(13.),
+                color,
+            );
+            right(
+                ui.painter(),
+                area.right_center() - vec2(5., 0.),
+                "›",
+                strong(18.),
+                color,
+            );
+            if response
+                .on_hover_text(format!("{status}\nOpen saved snapshot details"))
+                .clicked()
+            {
+                self.upgrade.details = true;
+            }
+        } else {
+            ui.put(
+                area,
+                Label::new(RichText::new(&status).color(color).size(13.)).truncate(),
+            )
+            .on_hover_text(status);
+        }
     }
 }
 
 impl Assistant {
     pub(super) fn character_dialog(&mut self, ctx: &Context) {
+        if self.upgrade.details {
+            self.upgrade.details = self.upgrade.current().is_some_and(|s| {
+                !modal(ctx, Id::unique("saved-snapshot"), "Saved snapshot", Some("Close"), |ui| {
+                    ui.spacing_mut().item_spacing.y = 8.;
+                    ui.label(RichText::new(format!("{} · {} · {}", s.name, s.league, s.class)).color(GOLD));
+                    ui.label(format!("{} · Revision {} · {}", s.origin.label(), s.revision, storage::timestamp(s.synced)));
+                    ui.label(format!("Imported level {} · Weapon set {} · {}", s.imported_level, s.weapon_set, if s.skill.is_empty() { "No main skill" } else { &s.skill }));
+                    if !s.conflicts.is_empty() {
+                        ui.separator();
+                        ui.colored_label(AMBER, "Manual reports conflict with the saved build");
+                        for slot in &s.conflicts {
+                            ui.label(slot);
+                        }
+                        ui.label("The original reports are still saved. Review these slots before relying on a comparison.");
+                    }
+                    if !s.warnings.is_empty() {
+                        ui.separator();
+                        for warning in &s.warnings {
+                            ui.colored_label(AMBER, warning);
+                        }
+                    }
+                    if s.undo {
+                        ui.separator();
+                        ui.label("Undo is available on Upgrade Check.");
+                    }
+                })
+            });
+            return;
+        }
         if !self.upgrade.dialog || self.page != Page::Upgrade {
             return;
         }
-        let mut open = true;
         let mut pick = None;
         let mut save = false;
         let mut sign_in = false;
@@ -560,75 +625,68 @@ impl Assistant {
         let mut refresh = false;
         let mut back = false;
         let mut sign_out = false;
-        let mut close = ctx.input(|i| i.key_pressed(Key::Escape));
+
         let linked = self.upgrade.account.as_ref().is_some_and(|a| a.linked());
         let available = self.upgrade.account.as_ref().is_some_and(|a| a.available());
-        let window = Window::new("Add character")
-            .id(Id::unique("native-consent"))
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-            .collapsible(false)
-            .resizable(true)
-            .default_width(526.)
-            .default_height(510.)
-            .max_height(540.)
-            .fade_in(false)
-            .vscroll(true)
-            .open(&mut open);
-        window.show(ctx, |ui| {
-            ui.set_min_width(420.);
-            ui.spacing_mut().item_spacing = vec2(10., 10.);
-            if let Some(review) = &self.upgrade.preview {
-                review.display(ui);
-                ui.horizontal(|ui| {
-                    back = ui.add_enabled(!self.busy, Button::new("Back")).clicked();
-                    save = ui
-                        .add_enabled(!self.busy, Button::new("Save snapshot").fill(BRASS))
-                        .clicked()
-                });
-            } else if linked || self.upgrade.roster.is_some() {
-                ui.label(
-                    RichText::new("Choose a PoE2 character")
-                        .font(serif(22.))
-                        .color(PAPER),
-                );
-                ui.label("Previewing a build does not change your saved characters.");
-                if let Some(roster) = &self.upgrade.roster {
-                    pick = show_members(ui, roster, !self.busy && linked)
+        let title = if self.upgrade.preview.is_some() {
+            "Review this snapshot"
+        } else if linked || self.upgrade.roster.is_some() {
+            "Choose a PoE2 character"
+        } else {
+            "Link Path of Exile"
+        };
+        let close = modal(
+            ctx,
+            Id::unique("native-consent"),
+            title,
+            Some(if self.busy { "Cancel" } else { "Close" }),
+            |ui| {
+                ui.spacing_mut().item_spacing = vec2(10., 10.);
+                if let Some(review) = &self.upgrade.preview {
+                    review.display(ui);
+                    ui.horizontal(|ui| {
+                        back = ui.add_enabled(!self.busy, Button::new("Back")).clicked();
+                        save = ui
+                            .add_enabled(!self.busy, primary("Save snapshot"))
+                            .clicked()
+                    });
+                } else if linked || self.upgrade.roster.is_some() {
+                    ui.label("Previewing a build does not change your saved characters.");
+                    if let Some(roster) = &self.upgrade.roster {
+                        pick = show_members(ui, roster, !self.busy && linked)
+                    }
+                    if !linked && !self.busy {
+                        ui.colored_label(AMBER, "This session ended. Sign in again to sync.");
+                        sign_in = ui.button("Sign in with Path of Exile").clicked();
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        refresh = ui
+                            .add_enabled(!self.busy && linked, Button::new("Refresh roster"))
+                            .clicked();
+                        sign_out = ui.button("Sign out").clicked();
+                    });
+                } else {
+                    sign_in = show_consent(ui, available, self.busy)
                 }
-                if !linked && !self.busy {
-                    ui.colored_label(AMBER, "This session ended. Sign in again to sync.");
-                    sign_in = ui.button("Sign in with Path of Exile").clicked();
-                }
-                ui.horizontal_wrapped(|ui| {
-                    refresh = ui
-                        .add_enabled(!self.busy && linked, Button::new("Refresh roster"))
+                if self.upgrade.preview.is_none() && !linked {
+                    ui.separator();
+                    demo = ui
+                        .add_enabled(!self.busy, Button::new("Preview offline sample"))
+                        .on_hover_text("Synthetic Ranger · Practice league · no network access")
                         .clicked();
-                    sign_out = ui.button("Sign out").clicked();
-                });
-            } else {
-                sign_in = show_consent(ui, available, self.busy)
-            }
-            if self.upgrade.preview.is_none() && !linked {
-                ui.separator();
-                demo = ui
-                    .add_enabled(!self.busy, Button::new("Preview offline sample"))
-                    .on_hover_text("Synthetic Ranger · Practice league · no network access")
-                    .clicked();
-            }
-            if let Some(Err(message)) = &self.notice {
-                ui.colored_label(BAD, message);
-            }
-            if self.busy {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label("Waiting for authorization or validating the build…");
-                });
-            }
-            close |= ui
-                .button(if self.busy { "Cancel" } else { "Close" })
-                .clicked()
-        });
-        if !open || close || sign_out {
+                }
+                if let Some(Err(message)) = &self.notice {
+                    ui.colored_label(BAD, message);
+                }
+                if self.busy {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Waiting for authorization or validating the build…");
+                    });
+                }
+            },
+        );
+        if close || sign_out {
             if sign_out {
                 if let Some(account) = &self.upgrade.account {
                     account.sign_out()
@@ -676,11 +734,6 @@ impl Assistant {
 
 impl Review {
     fn display(&self, ui: &mut Ui) {
-        ui.label(
-            RichText::new("Review this snapshot")
-                .font(serif(22.))
-                .color(PAPER),
-        );
         let summary = &self.summary;
         ui.label(RichText::new(summary.origin.label()).color(TEAL));
         ui.label(
@@ -733,6 +786,7 @@ fn show_members(ui: &mut Ui, roster: &Roster, enabled: bool) -> Option<Member> {
                     choice = Some(member.clone())
                 }
             }
+            reveal_focus(ui);
         });
     if roster.excluded > 0 {
         ui.label(format!("{} unavailable or expired", roster.excluded));
@@ -740,11 +794,6 @@ fn show_members(ui: &mut Ui, roster: &Roster, enabled: bool) -> Option<Member> {
     choice
 }
 fn show_consent(ui: &mut Ui, enabled: bool, busy: bool) -> bool {
-    ui.label(
-        RichText::new("Link Path of Exile")
-            .font(serif(23.))
-            .color(PAPER),
-    );
     ui.label("Read your PoE2 characters and import one complete build. You choose which snapshot to save.");
     ui.separator();
     ui.label("GGG opens in your system browser and may warn that it cannot verify this public Path of Building client. Check the address and the requested character permission before approving.");
@@ -757,9 +806,7 @@ fn show_consent(ui: &mut Ui, enabled: bool, busy: bool) -> bool {
     }
     ui.add_enabled(
         enabled && !busy,
-        Button::new("Sign in with Path of Exile")
-            .fill(BRASS)
-            .min_size(vec2(238., 35.)),
+        primary("Sign in with Path of Exile").min_size(vec2(238., 35.)),
     )
     .clicked()
 }
@@ -861,6 +908,155 @@ mod tests {
         assert_eq!(app.league, "Other");
         assert!(app.market.stamp.observed.is_none() && app.market.saved.is_none());
         assert!(app.batch.is_none() && app.upgrade_ids.is_empty());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod packaged {
+    use super::*;
+    use crate::desktop::preview::{frame, keyboard, tab_to};
+    use crate::release::manifest::BASELINE;
+    use std::{fs, path::Path};
+
+    fn activate(ctx: &Context, app: &mut Assistant, name: &str) -> Result<()> {
+        tab_to(ctx, app, name);
+        let output = keyboard(ctx, app, Key::Enter, Modifiers::NONE);
+        ensure!(
+            output.platform_output.commands.is_empty(),
+            "Unexpected system action"
+        );
+        let start = Instant::now();
+        while app.busy {
+            ensure!(
+                start.elapsed() < Duration::from_secs(90),
+                "Desktop timed out on {name}"
+            );
+            app.pump(ctx);
+            std::thread::sleep(Duration::from_millis(6));
+        }
+        // Give the modal layer and the focus restoration pass time to settle.
+        for _ in 0..3 {
+            let mut frame = frame(ctx, app, 724, 480, vec![]);
+            frame.textures_delta.clear();
+            ensure!(
+                frame.platform_output.commands.is_empty(),
+                "Unexpected system action"
+            );
+        }
+        println!(
+            "Keyboard action {name} completed in {:.1} ms",
+            crate::pack::millis(start)
+        );
+        Ok(())
+    }
+
+    fn current(home: &Path) -> Result<snapshots::Snapshot> {
+        snapshots::require(&storage::open(home, false)?, "Practice", "Example")
+    }
+
+    #[test]
+    #[ignore = "requires an authenticated local Windows release"]
+    fn roster_to_saved_build_to_one_action_sync() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let home = home.path();
+        let (_pin, manifest, exe) = crate::release::verified_test_host()?;
+        let id = &manifest.files[0].sha256;
+        let dir = home.join("engines");
+        fs::create_dir(&dir)?;
+        fs::copy(exe.with_file_name(BASELINE), dir.join(format!("{id}.pack")))?;
+        fs::write(
+            dir.join("selection.json"),
+            serde_json::to_vec(&serde_json::json!({"active":id,"previous":null}))?,
+        )?;
+        let (account, trace) = crate::account::tests::linked_run();
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let mut app = Assistant::empty(&ctx, home.into());
+        app.page = Page::Upgrade;
+        app.league = "Practice".into();
+        app.leagues.push(app.league.clone());
+        app.upgrade_reply(&ctx, Answer::Ready(vec![], account.clone()));
+        frame(&ctx, &mut app, 724, 480, vec![])
+            .textures_delta
+            .clear();
+        activate(&ctx, &mut app, "+ Add character")?;
+        activate(&ctx, &mut app, "Refresh roster")?;
+        assert_eq!(trace().len(), 3);
+        assert!(app.upgrade.roster.is_some(), "{:?}", app.notice);
+        activate(&ctx, &mut app, "Example · Practice")?;
+        assert!(app.upgrade.preview.is_some(), "{:?}", app.notice);
+        assert!(
+            !storage::database(home).exists(),
+            "Preview wrote a database"
+        );
+        activate(&ctx, &mut app, "Save snapshot")?;
+        let initial = current(home)?;
+        assert_eq!(initial.body.origin, snapshots::Origin::Official);
+        assert_eq!(initial.revision, 1);
+        assert_eq!(initial.body.totals.as_ref().unwrap().skill, "Spark");
+
+        let drops = |text| {
+            loot::run(
+                home,
+                &Options {
+                    league: Some("Practice".into()),
+                    offline: true,
+                    record: true,
+                    ..Default::default()
+                },
+                Source::Supplied(text),
+                &mut WindowsHistory,
+                storage::now(),
+            )
+        };
+        let ring = include_str!("../../fixtures/ring.txt");
+        drops(ring.to_owned())?;
+        activate(&ctx, &mut app, "Compare gear")?;
+        assert_eq!(app.upgrade.compared, [1], "{:?}", app.notice);
+        drops(ring.replace("Trial Band", "Later Drop"))?;
+        let count = trace().len();
+        activate(&ctx, &mut app, "Sync character")?;
+        assert_eq!(trace().len(), count + 1);
+        assert!(trace().last().unwrap().ends_with("/character/poe2/Example"));
+        let synced = current(home)?;
+        assert_eq!(synced.revision, 2, "{:?}", app.notice);
+        let life = |s: &snapshots::Snapshot| s.body.totals.as_ref().unwrap().stat("life").unwrap();
+        assert_eq!(life(&synced), life(&initial) + 30.);
+        assert!(synced.undo);
+        assert_eq!(app.upgrade.compared, [1]);
+        assert_eq!(app.table.rows.len(), 2, "{:?}", app.notice);
+        assert!(app.table.rows.iter().all(|r| r.loot_id == Some(1)));
+        assert!(app.table.summary.contains("revision 2"));
+        let before = fs::read(storage::database(home))?;
+        activate(&ctx, &mut app, "Sync character")?;
+        assert!(matches!(&app.notice,Some(Err(e)) if e.contains("Squire")));
+        assert_eq!(fs::read(storage::database(home))?, before);
+        activate(&ctx, &mut app, "Undo")?;
+        let reverted = current(home)?;
+        assert_eq!(life(&reverted), life(&initial));
+        assert_eq!(reverted.body.digest, initial.body.digest);
+        assert!(!reverted.undo);
+        activate(&ctx, &mut app, "Characters")?;
+        activate(&ctx, &mut app, "Sign out")?;
+        assert!(!account.linked());
+        assert_eq!(trace().len(), 6);
+        let saved = fs::read(storage::database(home))?;
+        for token in [
+            "synthetic-subject-17",
+            "never-save",
+            "fixture-code",
+            "second-rotation",
+            "access_token",
+        ] {
+            ensure!(
+                !saved.windows(token.len()).any(|x| x == token.as_bytes()),
+                "Credential marker persisted"
+            );
+        }
+        println!(
+            "Synthetic consent grant and renewal, roster, preview, save, one-request sync, both rings, rejection, Undo and sign-out passed"
+        );
         Ok(())
     }
 }

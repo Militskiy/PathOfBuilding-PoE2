@@ -21,6 +21,7 @@ pub mod price;
 pub mod profiles;
 pub mod progression;
 pub mod purchases;
+pub mod release;
 pub mod report;
 pub mod runes;
 pub mod score;

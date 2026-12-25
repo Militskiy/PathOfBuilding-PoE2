@@ -316,6 +316,13 @@ impl Character {
         {
             return Err(Failure::Identity);
         }
+        // The current PoB2 importer has no destination for Squire equipment.
+        // Never replace a complete build with one silently missing these items.
+        if let Some(items) = raw.get("squire")
+            && !items.as_array().ok_or(Failure::Invalid)?.is_empty()
+        {
+            return Err(Failure::UnsupportedSquire);
+        }
         let mut equipment = BTreeMap::new();
         let mut socketed = BTreeMap::new();
         let mut augments = BTreeMap::new();

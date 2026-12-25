@@ -137,19 +137,23 @@ impl Runtime {
         {
             *current = None;
             let process = installation
-                .open()
+                .open_id(&active)
                 .map_err(|e| Unavailable(e.to_string()))?;
-            anyhow::ensure!(
-                active == "baseline" || process.info.digest == active,
-                "Engine changed. Retry with the new version."
-            );
             *current = Some(Running {
-                directory: installation.directory,
-                active,
+                directory: installation.directory.clone(),
+                active: active.clone(),
                 process,
             });
         }
-        let result = task(&mut current.as_mut().unwrap().process);
+        // A separate CLI or window may have switched the selected calculator.
+        // Old jobs can finish on the pinned worker, but their values are stale.
+        let result = task(&mut current.as_mut().unwrap().process).and_then(|value| {
+            anyhow::ensure!(
+                installation.selection()?.active == active,
+                "Calculator changed. Retry with the new version."
+            );
+            Ok(value)
+        });
         if result.is_err() {
             *current = None
         }

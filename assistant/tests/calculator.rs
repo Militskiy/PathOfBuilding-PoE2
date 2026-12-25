@@ -29,7 +29,7 @@ fn main() -> Result<()> {
     let mut worker = Worker::spawn(Path::new(&path))?;
     discovery(&mut worker)?;
     progression(&mut worker)?;
-    sync(&mut worker)?;
+    sync(&mut worker, Path::new(&path))?;
     gear(&mut worker)?;
     analyze(&mut worker)?;
     gloves(&mut worker)?;
@@ -40,7 +40,57 @@ fn main() -> Result<()> {
     );
     Ok(())
 }
-fn sync(worker: &mut Worker) -> Result<()> {
+fn preview_revision(pack: &Path, preview: &snapshots::Preview) -> Result<()> {
+    // A second window can switch calculators between preview and Save.
+    let home = tempfile::tempdir()?;
+    let home = home.path();
+    let dir = home.join("engines");
+    std::fs::create_dir(&dir)?;
+    let id = preview
+        .body
+        .totals
+        .as_ref()
+        .unwrap()
+        .provenance
+        .as_ref()
+        .unwrap()
+        .engine_hash
+        .clone();
+    std::fs::copy(pack, dir.join(format!("{id}.pack")))?;
+    let marker = dir.join("selection.json");
+    let selected = serde_json::to_vec(&json!({"active":id,"previous":"baseline"}))?;
+    let changed = hash("simulated independent selection");
+    ensure!(changed != id);
+    let other = serde_json::to_vec(&json!({"active":changed,"previous":id}))?;
+    std::fs::write(&marker, &selected)?;
+    let runtime = engine::Runtime::default();
+    let result = runtime.run(home, |worker| {
+        let v = worker.control()?;
+        std::fs::write(&marker, &other)?;
+        Ok(v)
+    });
+    ensure!(
+        result
+            .err()
+            .is_some_and(|e| e.to_string().contains("Calculator changed")),
+        "Stale measurements reached the client"
+    );
+    let ticket = Selection::default().ticket();
+    let stale = snapshots::save_current(home, preview, None, &ticket, 1);
+    ensure!(
+        stale
+            .err()
+            .is_some_and(|e| e.to_string().contains("calculator changed"))
+            && !storage::database(home).exists(),
+        "A stale preview was saved"
+    );
+    std::fs::write(&marker, &selected)?;
+    let saved = snapshots::save_current(home, preview, None, &ticket, 2)?;
+    ensure!(saved.snapshot.revision == 1 && !saved.duplicate);
+    println!("Passed engine changes during calculation and between preview and save");
+    Ok(())
+}
+fn sync(worker: &mut Worker, pack: &Path) -> Result<()> {
     let home = tempfile::tempdir()?;
     let mut db = storage::open(home.path(), true)?;
     let selection = Selection::default();
@@ -49,6 +99,7 @@ fn sync(worker: &mut Worker) -> Result<()> {
     let name = &member.name;
     let preview = snapshots::synthetic(&member, json!({"character":data}), None, worker)?;
     assert!(snapshots::list(&db, "Practice")?.is_empty());
+    preview_revision(pack, &preview)?;
     assert_eq!(preview.summary()?.level, 47);
     assert!(preview.body.warnings.iter().any(|w| w.contains("Impale")));
     if let Some(dir) = std::env::var_os("POB2_PREVIEW_DIR") {

@@ -64,6 +64,7 @@ pub struct Summary {
     pub revision: i64,
     pub synced: i64,
     pub origin: Origin,
+    pub imported_level: u32,
     pub level: u32,
     pub class: String,
     pub skill: String,
@@ -91,6 +92,7 @@ impl Snapshot {
             } else {
                 layout.class.clone()
             },
+            imported_level: layout.level,
             level: self.level_report.as_ref().map_or(layout.level, |r| r.level),
             skill: layout
                 .main_skill()
@@ -470,6 +472,31 @@ pub fn valid_slot(slot: &str, layout: &Layout) -> bool {
             | "Flask 2"
             | "Charm 1"
     ) || layout.slot(slot).is_some()
+}
+/// Verify the simulated preview just before writing to its selected data home.
+pub fn save_current(
+    home: &std::path::Path,
+    preview: &Preview,
+    account: Option<&Account>,
+    ticket: &Ticket,
+    at: i64,
+) -> Result<Saved> {
+    let _guard = if let Some(stats) = &preview.body.totals {
+        let source = stats
+            .provenance
+            .as_ref()
+            .context("Missing calculator revision")?;
+        Some(crate::engine::update::Installation::new(home)?.pin_for_save(&source.engine_hash)?)
+    } else {
+        None
+    };
+    commit(
+        &mut storage::open(home, true)?,
+        preview,
+        account,
+        ticket,
+        at,
+    )
 }
 pub fn commit(
     db: &mut Connection,

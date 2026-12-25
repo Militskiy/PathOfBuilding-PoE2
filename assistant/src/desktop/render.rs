@@ -6,7 +6,8 @@ use eframe::egui::{
 use std::collections::HashMap;
 
 pub(super) fn raster(ctx: &Context, mut full: FullOutput, w: u32, h: u32) -> image::RgbImage {
-    let primitives = ctx.tessellate(full.shapes, full.pixels_per_point);
+    let scale = full.pixels_per_point;
+    let primitives = ctx.tessellate(full.shapes, scale);
     let mut textures: HashMap<TextureId, ColorImage> = HashMap::new();
     for (id, updates) in full.textures_delta.set.drain() {
         for delta in updates {
@@ -29,9 +30,16 @@ pub(super) fn raster(ctx: &Context, mut full: FullOutput, w: u32, h: u32) -> ima
         if let Primitive::Mesh(mesh) = prim.primitive {
             let tex = &textures[&mesh.texture_id];
             for tri in mesh.indices.as_chunks::<3>().0 {
-                let [a, b, c] = [tri[0], tri[1], tri[2]].map(|i| mesh.vertices[i as usize]);
+                let [a, b, c] = [tri[0], tri[1], tri[2]].map(|i| {
+                    let mut vertex = mesh.vertices[i as usize];
+                    vertex.pos = Pos2::ZERO + vertex.pos.to_vec2() * scale;
+                    vertex
+                });
                 let clip = Rect::from_points(&[a.pos, b.pos, c.pos])
-                    .intersect(prim.clip_rect)
+                    .intersect(Rect::from_min_max(
+                        pos2(prim.clip_rect.min.x * scale, prim.clip_rect.min.y * scale),
+                        pos2(prim.clip_rect.max.x * scale, prim.clip_rect.max.y * scale),
+                    ))
                     .intersect(screen);
                 let det = |u: Vec2, v: Vec2| u.x * v.y - u.y * v.x;
                 let ab = b.pos - a.pos;

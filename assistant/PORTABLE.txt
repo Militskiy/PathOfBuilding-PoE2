@@ -1,0 +1,72 @@
+PoE2 Assistant
+Windows x64  |  Local build of the Militskiy Path of Building 2 fork
+https://github.com/Militskiy/PathOfBuilding-PoE2
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
+GET STARTED
+
+Extract all six files together into a new writable directory. Run
+pob2-optimizer.exe. The program and its private calculator share one binary.
+Leave baseline.pack beside it. Nothing needs to be installed in PoE2 or PoB.
+
+Choose your league in Quick Loot. Choose another league to type the exact name.
+The first view shows saved items only. To check a text file, choose Item file
+and enter its path. To read Windows clipboard history once, select that source
+and press Check drops. Private avoids saving drops. Local prices keep the check
+offline. Select a saved drop to compare it or open its name for details.
+Prices are estimates or reviewed asks. An Instant Buyout link opens a search in
+your browser. A link does not confirm stock. No automatic purchases or messages.
+
+Open Upgrade Check and choose Add character. Preview offline sample exercises the
+real calculator in the Practice league. Sign in with Path of Exile opens the
+system browser only when requested. GGG may warn that it cannot verify a public
+client. Verify the official site and approve only character read access. Preview
+the build before saving. Sync character refreshes the selected build in one
+action while linked. The session ends on sign-out or exit. Reauthorize after a
+restart. The prior build is available offline. Use Undo for the last change.
+This engine cannot import Squire equipment. An incomplete import leaves the
+stored build and Undo point intact. Review any quest and item warnings.
+
+Keyboard shortcuts work throughout the desktop. Press Alt+1 through Alt+7
+to switch pages in sidebar order and Alt+U to open Updates and recovery.
+Use Ctrl+F to filter table rows, Page Up and Page Down to move through pages,
+Tab and Shift+Tab to move focus, Space to select a drop, Enter to open details
+and Escape to dismiss a dialog. Choose Copy row and details for clipped values.
+
+In Crafting Bases use Get data to build the optional RePoE catalog locally.
+Market Cache shows source coverage and failures. Manual refresh requests public
+exchange data. The optional economy categories need a configured cache relay or
+a supplied snapshot. Until then some prices will be unknown. Recorded checks
+may schedule a daily refresh after a successful refresh. Pick the offline
+option to prevent it. The program installs no background service.
+
+UPDATES AND RECOVERY
+
+Check for updates shows the installed calculator and application. This local
+build uses development verification keys and has no publishing service. Select
+a compatible signed pack or signed release folder, review it and choose Install.
+A compatible calculator takes effect immediately. To use a new application,
+close the app and reopen the same original executable. Keep its folder intact.
+Recovery validates a previous version before changing the selection. If an
+installed version is damaged, use the original executable to open Recovery.
+Keep this local build private. It has no public distribution or live login test.
+
+DATA
+
+The assistant uses %LOCALAPPDATA%\PoB2-optimizer by default. Back up that folder
+while the app is closed, including its v1 subdirectory. A different data home
+can be selected with --home. Legacy migration is opt-in. Never put account
+tokens, game credentials or personal saves in the application folder.
+
+Run these from PowerShell in the extracted folder.
+
+.\pob2-optimizer.exe --help
+.\pob2-optimizer.exe doctor
+.\pob2-optimizer.exe updates verify
+.\pob2-optimizer.exe --self-test
+
+The calculator sample should report 71, 101 and 71 life. The verification
+command also checks the signed file inventory. Read LICENSE.md and
+THIRD-PARTY.txt for attribution and licensing. See docs/assistant in the fork
+for the full command reference, data contracts, build steps and known limits.

@@ -1,6 +1,6 @@
 # Building PoE2 Assistant
 
-Use Windows x64, Rust 1.100.0 for the x86_64-pc-windows-gnu host, MinGW-w64 GCC and windres. Set the toolchain directory on the build shell's PATH. Use a short build directory for Cargo on Windows. The desktop and its private calculator worker will share an executable.
+Use Windows x64, Rust 1.100.0 for the x86_64-pc-windows-gnu host, MinGW-w64 GCC and windres. Set the toolchain directory on the build shell's PATH. Use a short build directory for Cargo on Windows. The desktop and its private calculator worker share an executable. Use the [delivery guide](DELIVERY.md) to generate the Windows ZIP with independent trust for application and calculator updates.
 
 The [upstream instructions](../../CONTRIBUTING.md) cover the original PoB2 build and Lua tests. Run checks from the repository root. Select the native workspace with `--manifest-path assistant/Cargo.toml`. Keep all test data synthetic.
 
@@ -90,9 +90,7 @@ $data = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 & $app --home $data item assistant/fixtures/ring.txt --league Practice
 & $app --home $data loot-rules --type boots
 cargo build --manifest-path $manifest --locked --release --example quick_bench
-& "$bin/examples/quick_bench.exe"
-$env:POB2_PREVIEW_DIR = Join-Path $data 'offscreen'
-cargo test --manifest-path $manifest --locked --release --lib desktop::preview
+& "$bin/examples/quick_bench.exe" "$bin/pob2-optimizer.exe"
 ```
 
 The ql shortcut defaults to brief recorded checks. The accompanying ql.ps1 uses chat output. Passing a file replaces the history request. Markdown and structured results preserve numeric sorting values and original units. The companion equipment sheet is saved only for explicit recording and excludes currency stacks. Quick-compare accepts two saved IDs and a league. Use --spent-ex only to explicitly report a crafting cost. No wallet mutation follows. Storage lives under LOCALAPPDATA/PoB2-optimizer/v1 or the chosen --home directory. A missing read-only database uses an in-memory schema.
@@ -117,7 +115,7 @@ cargo test --manifest-path $manifest --locked --test characters
 & $app --home $data gear-check Example --league Practice --loot-id 1 --table
 ```
 
-Open Upgrade Check, choose Add character and Preview offline sample to try the signed calculator without network access. The Practice fixture is kept separate from account links. Save it, check some drops, select saved items and choose Compare. Stats only gives parsed item differences without simulation. Measured results show the equipped totals and compare the changed slots without socket bonuses. Open an item for requirements, defenses, sustain and planned socket effects.
+Open Upgrade Check and select the snapshot status for its complete timestamp, manual slot conflicts and saved warnings. To start fresh, choose Add character and Preview offline sample to try the signed calculator without network access. The Practice fixture is kept separate from account links. Save it, check some drops, select saved items and choose Compare. Stats only gives parsed item differences without simulation. Measured results show the equipped totals and compare the changed slots without socket bonuses. Open an item for requirements, defenses, sustain and planned socket effects.
 
 `build-sync NAME --league LEAGUE --file PATH` previews a local build. Repeat with `--apply RECEIPT` to commit that exact preview. Use `--undo` instead of an input to restore the previous snapshot. `sync NAME PATH --league LEAGUE` is a direct local import. `--estimates` permits local XML when a calculator is unavailable. The application never follows an external desktop or discovers account settings.
 
@@ -143,8 +141,24 @@ With a local RePoE set, use `catalog index PATH`. The directory holds base_items
 & $app --home $data market-bases --league $league --query Greatsword --level 73 --quality 20 --sockets 2
 $env:POB2_TEST_CATALOG_HOME = $data
 cargo test --manifest-path $manifest --release --test markets --locked --offline -- --nocapture
-$env:POB2_PREVIEW_CATALOG = $data
-cargo test --manifest-path $manifest --locked --release --lib desktop::preview
 ```
 
 The desktop uses all loaded rows. The list commands support --query, --offset, --limit and --sort with name, price or price-asc. Use --table for Markdown. Use market-status to see missing data. Only market-refresh without --snapshot, explicit rates-refresh without --offline and eligible post-result refreshes request pricing data. Demo stays offline.
+
+## Render and review the desktop
+
+Generate a **fresh** set of measurements before rendering the complete desktop. The signed calculator test creates `upgrade-data.json` and `import-data.json` in the preview directory. The renderer refuses incomplete input. Use a synthetic home with a local catalog for the full price tables. The command renders in memory and writes PNG files only under the directory you select.
+
+```powershell
+$env:POB2_TEST_PACK = (Resolve-Path "$bin/baseline.pack").Path
+$env:POB2_PREVIEW_DIR = Join-Path $env:TEMP ("poe2-preview-" + [guid]::NewGuid().ToString('N'))
+$env:POB2_PREVIEW_CATALOG = $data
+cargo test --manifest-path $manifest --locked --offline --release --test calculator -- --nocapture
+if ($LASTEXITCODE) { throw 'Calculator validation failed' }
+cargo test --manifest-path $manifest --locked --offline --release --lib desktop::preview -- --nocapture
+if ($LASTEXITCODE) { throw 'Preview validation failed' }
+Get-ChildItem -LiteralPath $env:POB2_PREVIEW_DIR -Filter '*.png'
+Remove-Item Env:POB2_PREVIEW_DIR,Env:POB2_PREVIEW_CATALOG
+```
+
+Without a preview directory, the regular test suite still exercises navigation, focus, typed searches, table ownership, clipboard requests to an offscreen output, small windows and page-specific controls. The opt-in run adds the full set of visuals. The packaged account test uses an independent synthetic account transport and the extracted program for its private worker. See [Windows delivery](DELIVERY.md#clean-install-and-upgrade-tests).

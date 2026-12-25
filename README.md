@@ -1,11 +1,13 @@
 # PoE2 Assistant
 
-PoE2 Assistant is an independent fork of [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). We're redesigning the Windows interface around two questions players ask when loot drops.
+PoE2 Assistant is an independent fork of [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). Its Windows x64 interface starts with two questions players ask when loot drops.
 
 - **What should I keep or sell?** Quick Loot shows estimated values for your league and links to Instant Buyout searches.
 - **Is it an upgrade?** Upgrade Check uses PoB2's calculations to compare a drop with your equipped gear and show the effects on damage and defenses.
 
-The [Windows assistant roadmap](docs/assistant/README.md) tracks development of the Rust desktop, independently replaceable PoB2 calculator and native account workflow. See [verified progress](docs/assistant/PROGRESS.md) before relying on a feature. No fork release is published here.
+[Build and verify the portable Windows app](docs/assistant/DELIVERY.md) from this fork. Extract the six files together and launch `pob2-optimizer.exe`. The Rust desktop includes LuaJIT and loads PoB2's calculations and character importer from an independently updateable signed pack. Open **Check for updates** to verify, install or restore a local version. This is a private development build. No fork release is published here.
+
+The [seven-screen guide](docs/assistant/README.md) links to the [command inventory](docs/assistant/PARITY.md), [planning tools](docs/assistant/PLANNING.md), [opt-in migration](docs/assistant/MIGRATION.md) and [verified results](docs/assistant/PROGRESS.md).
 
 Try the [offline sample and gear checks](docs/assistant/BUILD.md#character-and-gear-checks) from a local build. Upgrade Check also supports native Path of Exile consent. [Account notes](docs/assistant/GGG.md) describe the public-client warning, read-only scope and synthetic verification. See [market setup](docs/assistant/MARKET.md) to check trade links, catalog coverage and saved prices offline.
 

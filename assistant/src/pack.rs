@@ -147,37 +147,66 @@ pub fn allowed(path: &str) -> bool {
     }
 }
 
-impl Manifest {
-    pub fn validate(&self) -> Result<()> {
-        let r = &self.revision;
+impl Revision {
+    pub fn check_compatibility(&self) -> Result<()> {
         ensure!(
-            r.bridge == BRIDGE
-                && r.host_major == 0
-                && r.platform == PLATFORM
-                && r.runtime == RUNTIME,
-            "Incompatible engine. Install a compatible application update."
+            self.bridge == BRIDGE
+                && self.host_major == env!("CARGO_PKG_VERSION_MAJOR").parse::<u32>()?
+                && self.platform == PLATFORM
+                && self.runtime == RUNTIME,
+            "Incompatible engine. This pack requires host {}, bridge {}, {} on {}. This application uses host {}, bridge {}, {} on {}. Install a compatible application update.",
+            self.host_major,
+            self.bridge,
+            self.runtime,
+            self.platform,
+            env!("CARGO_PKG_VERSION_MAJOR"),
+            BRIDGE,
+            RUNTIME,
+            PLATFORM
         );
+        Ok(())
+    }
+    pub fn check_identity(&self) -> Result<()> {
         ensure!(
-            [&r.source, &r.fork, &r.upstream]
+            [&self.source, &self.fork, &self.upstream]
                 .iter()
                 .all(|v| is_hex(v, 40))
-                && is_hex(&r.adapter, 64),
+                && is_hex(&self.adapter, 64),
             "Invalid source revision"
         );
+        for field in [&self.platform, &self.runtime] {
+            ensure!(
+                !field.is_empty()
+                    && field.len() <= 64
+                    && field
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"-._".contains(&c)),
+                "Invalid platform or runtime"
+            );
+        }
         ensure!(
-            !r.version.is_empty()
-                && r.version.len() <= 64
-                && r.version
+            !self.version.is_empty()
+                && self.version.len() <= 64
+                && self
+                    .version
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b"-._".contains(&c)),
             "Invalid version"
         );
         ensure!(
-            !r.tree.is_empty()
-                && r.tree.len() <= 32
-                && r.tree.bytes().all(|c| c.is_ascii_digit() || c == b'_'),
+            !self.tree.is_empty()
+                && self.tree.len() <= 32
+                && self.tree.bytes().all(|c| c.is_ascii_digit() || c == b'_'),
             "Invalid tree"
         );
+        Ok(())
+    }
+}
+impl Manifest {
+    pub fn validate(&self) -> Result<()> {
+        let r = &self.revision;
+        r.check_identity()?;
+        r.check_compatibility()?;
         ensure!(self.entries.len() <= 5000, "Too many sources");
         let mut seen = HashSet::new();
         let mut total = 0usize;

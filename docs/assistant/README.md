@@ -1,13 +1,14 @@
 # Path of Building 2 fork · Windows interface redesign
 
-**PoE2 Assistant is the Rust interface for [our existing fork](https://github.com/Militskiy/PathOfBuilding-PoE2) of [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).** This guide describes the planned redesign. Develop and release it from the fork, retaining its history, Lua calculation and import modules, build-file compatibility and upstream update path. Check the branch and test evidence before describing features as shipped.
+**PoE2 Assistant is the Rust interface for [our existing fork](https://github.com/Militskiy/PathOfBuilding-PoE2) of [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).** This branch builds a local Windows x64 package. It retains the fork's history, build files, Lua calculation and import modules and upstream update path. [Build, verify and recover the installation](DELIVERY.md). Live authorization and public distribution have separate prerequisites.
 
-A player should be able to check drops immediately, compare saved loot on a character and refresh a complete build in one action after linking. The first Windows build exposes the seven assistant screens. Keep the remaining PoB2 capabilities available for later interface work.
+Choose a league to check drops. Save the ones you want to compare. For a first offline comparison use **Upgrade Check → Add character → Preview offline sample**. When linked, **Sync character** refreshes a supported saved build in one action. The seven assistant screens use a subset of the fork's capabilities. The original tree editor, gem planner and full calculation views remain available for future work in the repository.
 
 See the [implementation log](PROGRESS.md), [capability inventory](PARITY.md) and [build notes](BUILD.md). The milestones below are acceptance criteria. The log distinguishes completed checks from the historical experiments.
 
 ## Where to start
 
+- [Windows package](DELIVERY.md) covers the six files, keyboard controls, updates, rollback and clean-install checks.
 - [Features and parity](FEATURES.md) defines the visible UI, the behavior to carry over and the commands that stay outside navigation.
 - [Engine and updates](ENGINE.md) covers Rust, LuaJIT, upstream changes, compatibility, benchmarks and rollback.
 - [GGG integration](GGG.md) covers sign-in, character selection, sync, exchange data and what each source can prove.
@@ -19,7 +20,7 @@ See the [implementation log](PROGRESS.md), [capability inventory](PARITY.md) and
 
 ## Structure
 
-Keep the existing upstream Lua layout intact. A suggested starting point is a small Rust workspace under `assistant/` with the desktop entry point, application services, storage and an engine adapter. Follow existing project conventions where they already solve a problem. Keep the product-specific Lua bridge next to its Rust adapter. Generated upstream data stays under the control of its original generator.
+The Rust workspace under `assistant/` contains the desktop, command entry points, services, data storage and engine adapter. The product-specific Lua code lives in `assistant/engine/`. The upstream layout and generated sources are unchanged.
 
 The UI sends a typed request to an application service. The service validates the league, character, revision and input, then runs the work off the UI thread. One typed result carries stable IDs, values, units, links, warnings and provenance. Render the interactive table, Markdown and JSON from this result. The UI never parses display text to recover prices or identities. Use the same services for command-line access, deterministic tests and future screens.
 

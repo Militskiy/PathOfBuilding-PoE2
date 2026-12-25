@@ -3,7 +3,7 @@
 mod character;
 mod consent;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod transport;
 use crate::{item::hash, storage};
 pub use character::{Character, Member, Roster};
@@ -43,6 +43,7 @@ pub enum Failure {
     Network,
     Invalid,
     Identity,
+    UnsupportedSquire,
     Throttled(u64),
     Scope,
     Unlinked,
@@ -74,6 +75,9 @@ impl fmt::Display for Failure {
             }
             Identity => {
                 "The selected character or linked account changed. The saved build was kept."
+            }
+            UnsupportedSquire => {
+                "This calculator cannot import Squire equipment. Your saved build was kept."
             }
             Scope => "A character-only grant is required. Sign in again.",
             Unlinked => "Sign in with Path of Exile to list or sync characters.",

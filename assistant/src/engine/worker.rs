@@ -37,6 +37,7 @@ pub fn serve(path: &Path) -> Result<()> {
     let load = || {
         let bytes = pack::read_bounded(path, pack::MAX_PACK)?;
         let verified = pack::verify(&bytes, &pack::trust_anchor()?)?;
+        crate::release::check_bundle(path, &verified)?;
         Machine::new(verified)
     };
     let (machine, info) = match load() {
@@ -102,29 +103,42 @@ pub struct Worker {
     pub info: Info,
 }
 
+/// Calculator workers and the native-update self-test share the same restricted
+/// environment. No player profile, provider settings, cookies or developer PATH.
+pub(crate) fn child_command(exe: &Path) -> Result<Command> {
+    let mut cmd = Command::new(exe.canonicalize()?);
+    cmd.current_dir(working_directory()?)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    for key in ["SystemRoot", "WINDIR", "TEMP", "TMP"] {
+        if let Some(value) = std::env::var_os(key) {
+            cmd.env(key, value);
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000 | 0x00004000);
+    }
+    Ok(cmd)
+}
+
 impl Worker {
     pub fn spawn(path: &Path) -> Result<Self> {
-        let mut cmd = Command::new(std::env::current_exe()?);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000 | 0x00004000);
-        }
+        // A library test executable has the Rust test runner entry point. The
+        // opt-in desktop test uses the verified Windows release for its worker.
+        #[cfg(test)]
+        let (_pin, _, exe) = crate::release::verified_test_host()?;
+        #[cfg(not(test))]
+        let exe = std::env::current_exe()?;
+        crate::release::regular(
+            &std::fs::symlink_metadata(path).context("Engine pack unavailable")?,
+        )?;
         let path = path.canonicalize().context("Engine pack unavailable")?;
-        cmd.arg("--engine-worker")
-            .arg(&path)
-            .current_dir(path.parent().unwrap())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        // Strip inherited application configuration and process-local credentials.
-        cmd.env_clear();
-        for key in ["SystemRoot", "WINDIR", "TEMP", "TMP"] {
-            if let Some(value) = std::env::var_os(key) {
-                cmd.env(key, value);
-            }
-        }
-
+        let mut cmd = child_command(&exe)?;
+        cmd.arg("--engine-worker").arg(&path).stdin(Stdio::piped());
         let mut child = cmd.spawn()?;
         let mut input = child.stdin.take().context("Calculator input unavailable")?;
         let mut output = child
@@ -296,5 +310,28 @@ impl Worker {
             first_batch_ms: first_ms,
             validate_reload_ms: millis(start),
         })
+    }
+}
+
+/// CreateProcessW rejects a working directory longer than MAX_PATH even when
+/// the executable and pack arguments support extended Unicode paths. The
+/// calculator reads only the explicit pack and needs no writable directory.
+pub(crate) fn working_directory() -> Result<std::path::PathBuf> {
+    #[cfg(windows)]
+    {
+        use std::{ffi::OsString, os::windows::ffi::OsStringExt};
+        use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+        let mut path = [0u16; 260];
+        // SAFETY: the OS receives a writable buffer and its exact element count.
+        let len = unsafe { GetSystemDirectoryW(Some(&mut path)) } as usize;
+        ensure!(
+            (1..path.len()).contains(&len),
+            "Windows system directory unavailable"
+        );
+        Ok(OsString::from_wide(&path[..len]).into())
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(std::env::temp_dir())
     }
 }

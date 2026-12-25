@@ -175,3 +175,113 @@ M5 review totals are 18 standards findings, with credential retention the highes
 - After review, ten focused migration tests passed. Rebuilt the source using the Python reference with synthetic records plus RePoE 1.0.1.2.2. The native preview, apply, second application and Undo passed in separate processes. Compared all 47,001 catalog records, 5,957 base-pool rows and 87,540 affix entries with no differences, including all five Plague Bearer descriptions. The level 73 Greatsword returned 140 eligible entries. The reference worktree and real databases were never used for migration.
 - Debug checks also passed all 110 tests plus the signed harness, one opt-in ignored. Formatting, locked all-target check and Clippy with warnings denied passed. Compared all 64 legacy command paths and option names. 61 exposed equivalent switches under --home, apart from the three superseded build-sync desktop flags. The two desktop managers are superseded. The engine entry point currently takes HOME after its action. Integrate it with the combined update control in M6.
 - Diff review included the new source files and fixtures and a scan for private paths and key material. No upstream or generated changes. All evidence is synthetic or public static data. Production provider access, live OAuth and real migrations remain outside this gate. Next is the signed desktop upgrade path, keyboard and layout review and an isolated Windows package.
+
+## 2026-12-26 · M6 · Windows delivery
+
+- Starting at `3804aa79848c595093a7832385beb2cff748c42c`, kept the fork at `c14083d742bdd069946ae201381389bbcf9848dd` for the bundled engine and upstream `cce19dded62c037ef570ebbcb7080dc18adb83cb` for comparison. No changes to the fork's original Lua, generated inputs or player data. All test profiles are synthetic. [Reproduction steps](DELIVERY.md) include key setup, an offline build, clean install and a disposable second release.
+- Added the combined native and calculator update dialog, CLI, authenticated inventory, launcher, verification and recovery under `assistant/src/release`, `src/desktop`, `src/cli` and `src/engine`. Use a separate signing authority for Windows releases. Stage a complete immutable version and replace a small selection in one rename. Verify the selected EXE on forwarding and the complete installation on staging, verification and recovery. Each managed host retains its own calculator selection per home. Leave the original launcher intact. A changed input, failed validation or interrupted selection must preserve the previous pair.
+- Closed a race between calculation, preview and save. Bind real jobs to the digest they opened and check the same digest under the update lock while saving. A second process can still change selections between operations. The stale preview then requires another review. The unsupported Squire collection now fails explicitly instead of dropping equipment.
+- Updated the seven pages, compact navigation, keyboard controls, selectable values, modal scrolling, accessible names, full cell detail and recovery messages. Rendered 46 synthetic views including status errors, long labels, high DPI and 724 × 480 forms. A focus check caught the final recovery action below the visible window. The fix scrolls newly focused controls into view and the regression assertion checks their bounds.
+- Added `New-Portable.ps1`, `New-Notices.ps1`, `Test-Portable.ps1`, the release signer, player instructions, notices and isolated Windows tests. The generated ZIP contains exactly six signed or inventoried files. Its checksum list stays outside the ZIP. Packages exclude player state, market data, development tools and private signing material. The local release source is intentionally offline. Live account authorization, live quote coverage and public release remain unverified.
+- Rechecked the latest [future crafting examples](CRAFTING.md) in a disposable copy. The prototype reproduced the boots examples at 6 and 15 Ex, no guaranteed +110 result, and the level 73 versus level 82 Greatsword limit. With one open suffix, the illustrated standard Exalted Orb model has 81 eligible tiers and a 0.1676% unconditional T1 attack speed chance. This differs from the 1.8868% conditional tier probability. The proposal and HTML remain outside V1 navigation and distribution.
+
+## Standards
+
+The M6 reviewer assessed the initial diff and untracked delivery guide without running builds. File references below refer to that snapshot under `assistant/`. The validation record follows the two independent reviews.
+
+### Documented requirements
+
+1. **High** — `src/release/program.rs:213–229,372–390` and `release/mod.rs:139`. The call to `self.validate(ORIGINAL, home)?` assumes the original host’s independently selected pack works. A damaged pack prevents recovery while the new app is running despite `can_recover_program`. Engine recovery repairs the newer host only. Offer explicit recovery to the verified original bundle, retain valid independent selections and test the cross-host failure. See the error guidance in both AGENTS files and the recovery requirement in ENGINE.
+2. **High** — `src/release/mod.rs:222–227,315–325` and `release/program.rs:314–325,335–361`. The receipt includes `&selection` but the install call drops that selection. Another process can change the original host’s engine during validation. An engine installation can also commit after an application switch. Lock and recheck both selections in a consistent order as required by the verified activation and pair preservation rules.
+3. **Medium** — `src/desktop/panels.rs:646–675`. A missing cache displays Local and hides the first failure and its details. Use the same status calculation as `desktop/market.rs:308–355` to preserve useful errors per AGENTS. Possible duplicated code.
+4. **Medium** — `tests/calculator.rs:62,77–81`. An assertion on `stale.is_err()` can pass because the baseline is missing or fail when the baseline has the same digest. Supply a distinct selection and check the specific error and unchanged storage. AGENTS asks for regression cases that fail for the original reason.
+5. **Medium** — `src/desktop/preview.rs:668` and `release/source.rs:34–50`. Alt+U in a test can reach a configured release origin. Inject a deterministic local source as required by the scoped instructions and VERIFICATION.
+6. **Medium** — `docs/assistant/PROGRESS.md:179–186` and `DELIVERY.md:140`. Include machine, counts, checksums and timings in the M6 record before closing the gate per the scoped instructions and roadmap.
+7. **Low** — `tests/common/window.rs:54–58,143,160`. A visible titled window does not measure paint completion. Report time to a visible window, or instrument painting.
+
+### Judgment calls
+
+8. **Medium** — `scripts/New-Portable.ps1:94–105`. Possible incomplete verification. Scanning the bytes of a compressed pack misses secrets or paths in decoded members. Check verified, decoded sources before signing. The reviewer observed no leak.
+9. **Medium** — `src/cli/updates.rs:126–141`. Possible primitive obsession. Different signed adapters or contents can share version and commit. Support pinning the reviewed receipt for engine updates.
+10. **Medium** — `src/release/source.rs:95–104`, `release/mod.rs:307–319` and `engine/update.rs:137`. Possible duplicated code. Reuse verified metadata for identical bytes within one install. Preserve independent worker verification.
+11. **Low** — `src/release/program.rs:232–252` and `engine/worker.rs:113–132`. Possible duplicated code. Share the restricted child environment and creation flags.
+12. **Low** — `src/desktop/grid.rs:18–26,455–465,569`. Possible shotgun surgery. Positional width arrays and time formatting by title couple layout to report order and wording. Keep compact formatting and timestamp metadata with column definitions.
+13. **Low** — `tests/portable.rs:152–166,241–255`. Possible duplicated code. Extract the repeated character file, sync and Spark check. Keep the first-drop timing separate.
+
+## Spec
+
+The independent M6 behavior review found seven issues. One was corrected during review. It identified no additional runtime scope. The crafting proposal stays outside the seven release screens.
+
+1. **High** — Native reinstall can select an undisclosed calculator. ENGINE requires “One **Check for updates** control reports the installed revision and proposed compatible update.” The proposal in `src/release/mod.rs:222–235` uses the bundle but `release/program.rs:215–228` retains a previous independent selection. Bind the target’s effective calculator to the proposal and receipt and recheck under lock.
+2. **High** — The bundle can drift from the signed inventory. ENGINE requires “Hash extracted files and verify reused copies.” The code in `src/release/program.rs:408`, `engine/update.rs:92–95` and `release/mod.rs:50–54` accepts a different individually signed pack at `baseline.pack`. Match its release digest on opening, inspection and recovery in packaged builds. Keep Quick Loot independent.
+3. **Medium** — Damaged original calculator settings can block program recovery. ENGINE requires “Retain the previous working pair for recovery.” In `src/release/program.rs:213–228,372–390` restoring the original requires both its selector and pack to work. Enable explicit recovery to the original host with its verified bundle.
+4. **Medium** — Unresolved sync conflicts are hard to inspect. GGG requires “Show the last successful snapshot, any unresolved conflicts and one Undo action.” The truncated status in `src/desktop/upgrade.rs:517–541` relies on hover. Offer keyboard-accessible details with the affected slots and level warnings.
+5. **Medium** — Fresh previews can show incorrect content. VERIFICATION requires “Render all seven screens and account, sync, cache, error and recovery states offscreen with synthetic data.” In `src/desktop/preview.rs:230–233,258–266,685–715` missing inputs can show Quick Loot under Upgrade Check and consent in place of import. BUILD ran the renderer before the calculator. Require the inputs and assert page-specific content.
+6. **Low** — Incompatibility errors lack actionable requirements. ENGINE says “Incompatible packs should identify the required host update.” Show the installed and required host major, bridge and runtime in `src/pack.rs:151–158`.
+7. **Low** — Compact navigation omitted the refresh timestamp. FEATURES requires “Show the last successful local timestamp in the sidebar and highlight age over 24 hours.” Initially visible on hover alone in `src/desktop/panels.rs:668–678`. Updated during review in `desktop/market.rs:351–359,392–399` with visible text and an accessible name.
+
+M6 review totals are 13 standards findings, with blocked recovery and cross-process activation races rated high, and 7 spec findings, with undisclosed or substituted calculators rated high.
+
+### M6 corrections and regression evidence
+
+- Bind the source and effective target calculator to the proposal. Recheck both under application and engine locks. Verify the bundled digest against the release inventory before a worker opens the pack. Repair an unusable original selection only on explicit recovery. Preserve a healthy independent calculator on reinstall or restore. Accept an exact reviewed receipt through `engine update --expected`.
+- On the preceding ZIP, two new regression cases observed an accepted native install while the source engine was locked and an accepted, different signed pack at the bundle path. Both failures occurred for the intended reason. The calculator test now uses a distinct selection and verifies the error and original database. The update tests use local sources even when a network origin is configured.
+- Reuse authenticated pack bytes in the installer while retaining independent checks in the worker. Use a common child process setup, a shared synthetic character helper, column-specific widths and time metadata, common market status, a keyboard-accessible snapshot dialog and specific host mismatch messages. Seed fresh previews from the signed calculator and assert their contents. Report window visibility as observed.
+- Decode sources before signing the release inventory. A test path in a compressed copy of `bridge.lua` stopped the signer before it wrote a release. The archive harness rejected all seven invalid cases covering the ZIP checksum, traversal, duplicate name, link, case collision, extra entry and per-file checksum. The independent ZIP audit recomputed six file hashes and inspected 49,713,475 bytes across all 1,293 unique, decompressed pack entries. The separate public catalog passed its integrity check.
+
+### M6 validation
+
+The test PC runs Windows x64 on an AMD family 26 processor with 16 logical processors. Used PowerShell 7, Rust and Cargo 1.100.0 on x86_64-pc-windows-gnu, MinGW-w64 and embedded LuaJIT 2.1.1794386141. Tests used local development signing keys outside the checkouts. All profiles, drops, offers, responses and migrations were synthetic. Static data came from the pinned sources and RePoE 1.0.1.2.2.
+
+- From the root, ran the [workspace checks](BUILD.md#engine-builds-and-tests) with `--locked --offline` where applicable, plus Clippy on all targets with warnings denied. Formatting, check and Clippy passed. Both debug and optimized tests passed 117 cases with zero failures each. The same six opt-in cases were scheduled separately. With `POB2_TEST_PACK` and `POB2_TEST_CATALOG_HOME` set, both additional calculator harness runs passed import, sync, Undo, gear, isolated probes, sockets, exhaustive search, crafting and progression. The separate harness uses its own main function and is excluded from the test count.
+- Generated the [offscreen views](BUILD.md#render-and-review-the-desktop) in a new directory. All seven preview tests passed, including focus restoration and offscreen copy. Reviewed the seven pages, compact controls, clipped cell expansion, import, conflicting slots, failed refresh and update dialogs. Verified the dimensions of all 46 PNGs, including compact 724 × 480 and 200% rendering.
+- Compared command help against all 64 legacy paths in isolated profiles. The packaged binary exposes 62. The joint updater replaces the two desktop managers. Native sync supersedes the old `build-sync` flags `--follow`, `--pob-desktop` and `--sync-received`. Ran 19 separate market CLI checks and decoded 4,535 Instant Buyout links. Both the exact item level and the default absence of a ceiling were checked. No listing fetches.
+- A separate local signed directory trial rejected an altered calculator after review. Restored the reviewed file, installed it, confirmed the next check offered no change, rolled back and verified the original. Initially I ran this trial in the harness’s extraction directory while other tests were running. It added the expected `.versions/switch.lock`, so three later checks rejected the extra entry. Kept the strict six-file rule and reran the suite in an exclusive new extraction.
+- Built twice with [New-Portable](DELIVERY.md#reproduce-the-local-build) and the pinned inputs. Both ZIPs and all six file hashes matched. The ZIP is 22,638,151 bytes. The cached pack build reused 1,293 files. Assembly and signing took 456.31 ms and 371.38 ms. The two readbacks took 6.16 and 5.98 ms to verify and 76.45 and 72.98 ms to decompress. These local runs exclude download time. Inspected 29 Windows system imports. The notices cover 310 dependencies with 213 distinct texts, plus the bundled notices.
+- Ran [Test-Portable](DELIVERY.md#clean-install-and-upgrade-tests) with a 0.27.0 alternate and a private 0.1.1 candidate carrying 0.28.0 from the exported 0.1.0 assistant tree. The keyboard-driven synthetic account test passed. The two successful sync trials took 1,423.1 ms and 1,493.1 ms, including re-comparing the original ring in both positions. The second test import in each trial contained unsupported Squire gear and was refused, preserving the database. Undo and sign-out passed. The packaged worker ran the PoB2 importer and calculator.
+- All four other portable tests passed in the fresh run, 0 failures and 0 skips in 141.97 seconds. The child processes had isolated temporary homes, copies of the six files outside the checkout and a System32-only PATH. Visible titled windows appeared within 959.7 and 214.6 ms on a private Windows desktop. Both closed cleanly. The first supplied offline drop took 96.25 ms. Disabling OAuth and removing the engine did not block read-only loot replay. This is a clean extraction and environment on the test PC, without a new OS installation.
+- In this run the validated switch to 0.27.0 took 3,175.95 ms. Rollback including process invocation took 3,168.9 ms. The native upgrade took 4,298.12 ms and restoring 0.1.0 with its previous independent selection took 6,216.11 ms. Verified restart, changed source, invalid receipt, a substituted signed baseline, a locked selector, a damaged active program, a damaged original host selector, a missing original engine, interrupted commit, reinstall with an independent selection and unchanged database bytes. The disposable 0.1.1 program is excluded from delivery.
+
+#### Checksums for the private 0.1.0 build
+
+```text
+b61f62cf2b8e301ef2a4a3c5f7de9460fea53327edf9f260b7c746502fc6bf97  LICENSE.md
+fa7521d7c276eb9e28428a2dcd349c55c9be891ef553d352397c78653374e913  README.txt
+d7cc437a1752de445be291724cc25e3185a0b3a036eb3070ed588d3b5e6afe9e  THIRD-PARTY.txt
+a8817d8e083cad3e934706b289cf39fbe917fdaf4e3d3176715a5dcebe4c1084  baseline.pack
+7f5cc7d38b880f1ea1f709e96e85f51d90fc983f7b93c9bbf7f9cd04932113c1  pob2-optimizer.exe
+ba27262f2f2b34c81b919319e3a2e347474887dc51e9509c843407a6c8925143  release.p2
+f22717df23b690441d65f965dad55724cdb11cf3fb5150d7716045df63201ea7  PoE2-Assistant-0.1.0-windows-x64.zip
+```
+
+#### End-to-end performance
+
+The [eight-drop benchmark](BUILD.md#offline-quick-loot-and-history) reused the M0 fixture, restored the seed before each trial, omitted the calculator and used no network. Ran 25 trials per mode. Cold timings include executable launch and capture of the complete table. Warm timings use the release example's in-process CLI dispatch. The assertions require eight saved results, eight links and the 10.5 Ex standout. These timings do not measure screen painting.
+
+| Offline recorded batch | Median cold | p95 cold | Median warm | p95 warm |
+| --- | ---: | ---: | ---: | ---: |
+| M0 reference | 229.397 ms | 238.994 ms | 25.622 ms | 32.533 ms |
+| M6 packaged host and release CLI | 85.255 ms | 100.866 ms | 7.375 ms | 8.333 ms |
+
+The separate `repeated_real_comparisons` case passed 50 baseline, swap and restore batches, 150 calculations, in 19.41 seconds. This brings the six opt-in cases to six passed with no remaining exclusions from the Rust test list.
+
+Three consecutive [engine audit](BUILD.md#engine-builds-and-tests) trials used the same packaged host hash above, a System32-only PATH, the two M0 tag commits, and a deliberately broken, signed test adapter. Both releases and the bundled dev revision calculated 71, 101 and 71 life for Blade of Night and validated Spark. Both release digests are recorded below. On each switch the old worker completed ten batches during activation. Each trial rejected malformed, badly signed, altered and incompatible inputs, blocked an interrupted write and verified that restart and rollback preserved the XML. All measurements below are local medians in milliseconds. Each warm time is the median of the three per-run medians from seven batches of three calculations.
+
+| Pack | Verify | Extract | Cold Lua initialization | First three | Validate and reload | Warm three |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.27.0 | 5.87 | 69.43 | 1382.97 | 303.93 | 1166.27 | 301.07 |
+| 0.28.0 | 5.96 | 71.79 | 1406.72 | 313.10 | 1143.99 | 344.44 |
+
+| Operation | Stage and inspect | Validate in fresh worker | Atomic selection |
+| --- | ---: | ---: | ---: |
+| Activate 0.28.0 | 169.89 | 3109.89 | 2.37 |
+| Roll back to 0.27.0 | 81.10 | 2892.44 | 2.26 |
+
+```text
+f1ca0a8e4221c302660b0cc3c73f51031579f1a2bc17ba3c7313fb117bae6610  0.27.0.pack
+ca0dbadd51c8a6d9f48f482e753120ba0e0775863c20a1029dcf7083d8dd27be  0.28.0.pack
+```
+
+#### Scope after validation
+
+The seven local milestones are complete. No changes were made to upstream sources, generated data, the reference checkout, its private settings or any player profile. The Docker daemon remained unavailable for the upstream suite. The Windows worker checks exercised the pinned Lua inputs directly. Human screen-reader evaluation, live consent and character import, live market coverage, real migration, Authenticode, publication and deployment of an update feed were outside the local gate. Account linking uses the fork’s public-client metadata per the owner’s instruction. Before wider distribution, confirm registration coverage and review the production signing and provider setup in [GGG](GGG.md) and [Delivery](DELIVERY.md).

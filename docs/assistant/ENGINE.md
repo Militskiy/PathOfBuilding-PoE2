@@ -13,9 +13,9 @@ The Rust interface and PoB2 Lua sources live in one repository. The Windows exec
 
 ## Rust host
 
-Use the reference Rust desktop design as a starting point. Keep account tokens, networking, SQLite, UI state and the update verifier in Rust. Run the fork's Lua sources through a bundled compatible LuaJIT runtime. Evaluate [mlua](https://docs.rs/mlua/latest/mlua/) with the [LuaJIT and vendored features](https://github.com/mlua-rs/mlua#feature-flags) against real PoB2 loads on Windows before committing to a binding. Pin the toolchain and dependencies. Include native dependencies and licensing notices in the release.
+Rust owns account tokens, networking, SQLite, UI state and the update verifier. The Windows application uses [mlua](https://docs.rs/mlua/latest/mlua/) with the [LuaJIT and vendored features](https://github.com/mlua-rs/mlua#feature-flags). Cargo.lock pins the dependencies. The [delivery guide](DELIVERY.md) describes the toolchain, licenses, release inventory and recovery procedure.
 
-Prefer a private worker mode of the same installed executable. It can host LuaJIT directly, use its own working directory and exit on crash, cancellation or timeout. It requires no additional program or visible window. A dedicated thread is viable with a path-aware loader, safe cancellation and failure isolation. Changing the process working directory from a GUI thread is unsafe. Keep one owner per Lua state. Never share Lua objects between threads or versions.
+A private worker mode of the same installed executable hosts LuaJIT directly. It runs with a restricted environment, no visible window and a single owner per Lua state. Replacing the worker leaves the UI's working directory unchanged. No Lua object crosses a process or revision boundary.
 
 Quick Loot can render without starting Lua. Warm an engine on demand for character work. Batch related comparisons, reuse initialized immutable data, and create a clean build for each independent request. Bound input sizes, time and memory. Return structured errors. Discard results for an obsolete league, character, snapshot, skill, weapon set, request or engine revision.
 
@@ -62,3 +62,19 @@ The Rust host uses [mlua](https://docs.rs/mlua/latest/mlua/) with vendored LuaJI
 The source adapter is part of each signed pack. The filesystem and network restrictions are in the host. A source change preserving this protocol requires a new signed pack. A change to the host loader or verification key requires a new executable. The headless wrapper, PoB entry point, data tables, XML handling and import functions remain upstream inputs. The compatibility shim supplies a missing Incursion arm only if its ID and base are both absent.
 
 Local activation stages a content-addressed file under the assistant home, validates that exact content in a fresh worker, and durably writes a small selection with an atomic same-directory rename. A per-install file lock excludes overlapping installs. The old worker continues on its pinned revision. The application stores player builds separately. See [the build guide](BUILD.md) for reproduction. The release key, production distribution and live services are separate from synthetic verification.
+
+## Host and calculator releases
+
+The [portable installer](DELIVERY.md#update-or-recover) lives in the same executable. `engine` accepts its home either after the action or via the global `--home` option. `updates check` accepts a signed calculator file, a calculator-only release directory or a full native release directory. The receipt binds the proposed bytes or signed inventory to the running host and the current and target calculator choices. If a previously installed target retains an independent calculator, the proposal identifies its effective revision. The installer holds the host lock and rechecks both selections before activation. A changed or missing bundled pack is rejected on first use, even if signed as a valid standalone calculator. The desktop discards an edited path or expired proposal. The CLI repeats verification on install.
+
+For a signed local calculator directory, copy a reviewed pack to `baseline.pack` in a fresh directory, then run the release signer with the **separate** release key. The player executable needs only the public keys. A standalone `.pack` needs only its embedded calculator signature. The following assumes the [development key setup](DELIVERY.md#reproduce-the-local-build) and the [two tagged packs](BUILD.md#engine-builds-and-tests).
+
+```powershell
+$feed = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $feed | Out-Null
+Copy-Item -LiteralPath "$bin\0.27.0.pack" -Destination "$feed\baseline.pack"
+cargo run --manifest-path $manifest --locked --offline --release --example release -- $feed engine $releases
+& $app --home $data updates check --source $feed
+```
+
+A production maintainer can bind one fixed HTTPS directory at compile time via `POB2_RELEASE_ORIGIN`. The client accepts only the expected filenames and refuses redirects. The local packaging script deliberately clears this variable. No public URL, delivery time or production signature is implied. The program and pack verification keys must be different. The application executable, a native module or a new trust anchor requires a reviewed native update.

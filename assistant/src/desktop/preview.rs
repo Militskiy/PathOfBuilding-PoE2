@@ -68,7 +68,7 @@ fn fixture(ctx: &Context, home: &Path) -> Assistant {
     app.elapsed = Duration::from_millis(12);
     app
 }
-fn frame(
+pub(super) fn frame(
     ctx: &Context,
     app: &mut Assistant,
     w: u32,
@@ -151,7 +151,15 @@ fn preview() {
         return;
     };
     let root = PathBuf::from(dir);
-    std::fs::create_dir_all(&root).unwrap();
+    let comparison: Table = serde_json::from_slice(
+        &std::fs::read(root.join("upgrade-data.json"))
+            .expect("Run the signed calculator test first to prepare upgrade-data.json"),
+    )
+    .unwrap();
+    assert_eq!(comparison.title, "Slot comparisons");
+    assert!(!comparison.rows.is_empty());
+    let imported = std::fs::read(root.join("import-data.json"))
+        .expect("Run the signed calculator test first to prepare import-data.json");
     for (name, w, h) in [
         ("quick", 1280, 828),
         ("quick-small", 900, 660),
@@ -174,12 +182,43 @@ fn preview() {
         ("cache", 1200, 780),
         ("cache-small", 900, 660),
         ("cache-error", 1100, 760),
+        ("updates", 1080, 760),
+        ("recovery", 1000, 700),
+        ("candidate", 1120, 760),
+        ("empty", 1040, 740),
+        ("long-name", 900, 660),
+        ("syncing", 1100, 760),
+        ("session-ended", 1080, 730),
+        ("quick-compact", 724, 480),
+        ("upgrade-compact", 724, 480),
+        ("history-compact", 724, 480),
+        ("bases-compact", 724, 480),
+        ("uniques-compact", 724, 480),
+        ("exchange-compact", 724, 480),
+        ("cache-compact", 724, 480),
+        ("failed-compact", 724, 480),
+        ("asks-compact", 724, 480),
+        ("quote-compact", 724, 480),
+        ("candidate-compact", 724, 480),
+        ("import-compact", 724, 480),
+        ("conflicts-compact", 724, 480),
+        ("conflicts", 1100, 760),
+        ("quick-dpi", 900, 660),
+        ("recovery-dpi", 768, 540),
+        ("import-dpi", 768, 540),
+        ("cache-dpi", 900, 660),
     ] {
         let ctx = Context::default();
         let home = tempfile::tempdir().unwrap();
         let mut app = fixture(&ctx, home.path());
+        let filename = name;
+        let dpi = if filename.ends_with("-dpi") { 2. } else { 1. };
+        let name = filename
+            .trim_end_matches("-compact")
+            .trim_end_matches("-dpi");
         match name {
-            "upgrade" | "upgrade-small" | "consent" | "roster" | "import" | "account-error" => {
+            "upgrade" | "upgrade-small" | "conflicts" | "consent" | "roster" | "import"
+            | "account-error" | "syncing" | "long-name" | "session-ended" => {
                 app.page = Page::Upgrade;
                 app.league = "Practice".into();
                 app.leagues = vec![app.league.clone()];
@@ -188,20 +227,31 @@ fn preview() {
                 let mut summary = p.summary().unwrap();
                 summary.synced = AT;
                 summary.undo = true;
-                app.upgrade_reply(
-                    &ctx,
-                    super::upgrade::Answer::Ready(
-                        vec![summary],
-                        Arc::new(crate::account::Account::local(home.path())),
-                    ),
-                );
-                let data = root.join("upgrade-data.json");
-                if data.exists() {
-                    app.table = serde_json::from_slice(&std::fs::read(data).unwrap()).unwrap()
+                if name == "conflicts" {
+                    with_conflict(&mut summary);
+                    app.upgrade.details = true;
                 }
-                if !name.starts_with("upgrade") {
+                if name == "long-name" {
+                    summary.name = "ExperimentingWithTheLongestCharacterName".into();
+                    app.league = "A long private league name · 装備 Ω · Сезон".into();
+                    app.leagues = vec![app.league.clone()];
+                }
+                let account = if matches!(name, "roster" | "syncing") {
+                    crate::account::tests::desktop_fixture()
+                } else {
+                    Arc::new(crate::account::Account::local(home.path()))
+                };
+                app.upgrade_reply(&ctx, super::upgrade::Answer::Ready(vec![summary], account));
+                app.table = comparison.clone();
+                if name == "syncing" {
+                    app.busy = true;
+                    app.notice = Some(Ok("Validating the complete character snapshot…".into()));
+                }
+                if !name.starts_with("upgrade")
+                    && !matches!(name, "syncing" | "long-name" | "conflicts")
+                {
                     app.open_character();
-                    if name == "roster" {
+                    if matches!(name, "roster" | "session-ended") {
                         let raw: serde_json::Value =
                             serde_json::from_str(include_str!("../../fixtures/character.json"))
                                 .unwrap();
@@ -219,12 +269,9 @@ fn preview() {
                             excluded: 0,
                         });
                     }
-                    if name == "import" && root.join("import-data.json").exists() {
+                    if name == "import" {
                         let mut p = p;
-                        p.body = serde_json::from_slice(
-                            &std::fs::read(root.join("import-data.json")).unwrap(),
-                        )
-                        .unwrap();
+                        p.body = serde_json::from_slice(&imported).unwrap();
                         p.name = "Example".into();
                         app.upgrade.preview = Some(super::upgrade::Review::prepare(p).unwrap());
                     }
@@ -242,10 +289,17 @@ fn preview() {
                 let db = storage::open(home.path(), false).unwrap();
                 app.table = Table::history(&history::list(&db, PRACTICE, "", "", 100).unwrap(), AT);
             }
+            "updates" | "recovery" | "candidate" => update_preview(&mut app, name),
+            "empty" => {
+                app.table = Table::default();
+            }
             "first" => {
                 app.league.clear();
                 app.leagues.clear();
                 app.table = Table::default();
+            }
+            "failed" => {
+                app.market.stamp.last_error = Some("HTTP 429. Retry in 60 seconds".into());
             }
             "asks" => {
                 app.row = Some(app.table.rows[3].clone());
@@ -253,11 +307,24 @@ fn preview() {
             }
             _ => {}
         }
-        let mut full = frame(&ctx, &mut app, w, h, vec![]);
-        full.append(frame(&ctx, &mut app, w, h, vec![]));
-        full.append(frame(&ctx, &mut app, w, h, vec![]));
-        render::raster(&ctx, full, w, h)
-            .save(root.join(format!("{name}.png")))
+        let mut render_frame = || {
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w as f32, h as f32))),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(dpi);
+            ctx.run_ui(input, |ui| app.draw(ui))
+        };
+        let mut full = render_frame();
+        full.append(render_frame());
+        full.append(render_frame());
+        assert_eq!(full.pixels_per_point, dpi);
+        render::raster(&ctx, full, w * dpi as u32, h * dpi as u32)
+            .save(root.join(format!("{filename}.png")))
             .unwrap();
     }
 }
@@ -444,4 +511,373 @@ fn market_keyboard_filter_ignores_other_leagues_and_preserves_focus() {
             assert_eq!(focus, ctx.memory(|m| m.focused()));
         }
     }
+    ctx.enable_accesskit();
+    for width in [724, 1280] {
+        let t = crate::market::cache::local_text(AT);
+        let height = if width == 724 { 480 } else { 828 };
+        for observed in [None, Some(AT)] {
+            app.market.stamp = crate::market::cache::Stamp {
+                last_error: Some("Retry in 60 seconds".into()),
+                observed,
+                refreshed_local: observed.map(|_| t.clone()),
+                ..Default::default()
+            };
+            app.market.preview_at = Some(AT + 25 * 3600);
+            let mut output = frame(&ctx, &mut app, width, height, vec![]);
+            output.textures_delta.clear();
+            let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+            let info = nodes
+                .iter()
+                .filter_map(|(_, n)| n.label().or(n.value()))
+                .find(|label| label.starts_with("Market cache ·"))
+                .expect("sidebar market label");
+            assert!(info.contains("Retry in 60 seconds"));
+            match observed {
+                None => {
+                    assert!(info.contains("Refresh failed") && info.contains("Never refreshed"))
+                }
+                Some(_) => assert!(info.contains("Stale · 25h") && info.contains(&t)),
+            }
+        }
+    }
+}
+
+fn update_preview(app: &mut Assistant, screen: &str) {
+    use crate::{pack, release::*};
+    let current = Installed {
+        hash: "a".repeat(64),
+        revision: pack::Revision {
+            source: "c14083d742bdd069946ae201381389bbcf9848dd".into(),
+            version: "dev".into(),
+            fork: "c14083d742bdd069946ae201381389bbcf9848dd".into(),
+            tree: "1_0".into(),
+            upstream: "cce19dded62c037ef570ebbcb7080dc18adb83cb".into(),
+            bridge: 1,
+            host_major: 0,
+            runtime: pack::RUNTIME.into(),
+            platform: pack::PLATFORM.into(),
+            adapter: "b".repeat(64),
+        },
+    };
+    let mut previous = current.clone();
+    previous.revision.version = "0.28.0".into();
+    previous.revision.source = "e149e23ace8f0af29a50b385d0703c28b3b74701".into();
+    previous.hash = "c".repeat(64);
+    let recovery = screen == "recovery";
+    app.updates.status = Some(Status {
+        application: HOST,
+        active: (!recovery).then_some(current.clone()),
+        previous: Some(previous.clone()),
+        previous_application: Some(Restore {
+            id: "original".into(),
+            version: "0.0.9".into(),
+        }),
+        installed_application: None,
+        can_recover_program: true,
+        warnings: if recovery {
+            vec![
+                "The selected calculator failed verification. Quick Loot is still available."
+                    .into(),
+            ]
+        } else {
+            Vec::new()
+        },
+    });
+    app.updates.open = true;
+    app.updates.recovery = recovery;
+    if screen == "candidate" {
+        app.updates.proposal = Some(Proposal {
+            kind: Kind::Engine,
+            application: None,
+            engine: previous.revision,
+            bytes: 6931035,
+            receipt: "b".repeat(64),
+            checked_at: storage::now(),
+        });
+        app.updates.message = Some(Ok(
+            "Signature checked. Review the proposed change before installing.".into(),
+        ));
+    } else if !recovery {
+        app.updates.message=Some(Ok("Offline build. Choose a signed release folder or a .pack file to check a local update.".into()));
+    }
+}
+
+pub(super) fn keyboard(
+    ctx: &Context,
+    app: &mut Assistant,
+    key: Key,
+    modifiers: Modifiers,
+) -> FullOutput {
+    let mut draw = |pressed: bool| {
+        ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(724., 480.))),
+                events: vec![
+                    Event::ModifiersChanged(modifiers),
+                    Event::Key {
+                        key,
+                        physical_key: Some(key),
+                        pressed,
+                        repeat: false,
+                        modifiers,
+                    },
+                ],
+                ..Default::default()
+            },
+            |ui| app.draw(ui),
+        )
+    };
+    let mut result = draw(true);
+    result.append(draw(false));
+    result.textures_delta.clear();
+    result
+}
+#[test]
+fn keyboard_tabs_activate_and_restore_named_controls_at_minimum_size() {
+    let ctx = Context::default();
+    ctx.enable_accesskit();
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = fixture(&ctx, dir.path());
+    let mut first = frame(&ctx, &mut app, 724, 480, vec![]);
+    first.textures_delta.clear();
+    let update = first.platform_output.accesskit_update.unwrap();
+    let names: Vec<_> = update
+        .nodes
+        .iter()
+        .filter_map(|(_, node)| node.label())
+        .collect();
+    for page in Page::ALL {
+        assert!(
+            names.contains(&page.title()),
+            "missing {} in {:?}",
+            page.title(),
+            names
+        );
+    }
+    for word in [
+        "League ·",
+        "Drop source ·",
+        "Loot history ·",
+        "Check for updates",
+        "Refresh market",
+        "Filter results",
+        "Report details.",
+        "Details for",
+        "Select Ashen Mantle",
+    ] {
+        assert!(
+            names.iter().any(|name| name.starts_with(word)),
+            "missing {word} in {names:?}"
+        );
+    }
+    keyboard(&ctx, &mut app, Key::PageDown, Modifiers::NONE);
+    assert_eq!(app.selection.page, 1);
+    keyboard(&ctx, &mut app, Key::PageUp, Modifiers::NONE);
+    assert_eq!(app.selection.page, 0);
+    keyboard(&ctx, &mut app, Key::F, Modifiers::COMMAND);
+    let focus = ctx.memory(|m| m.focused()).expect("focus after Ctrl+F");
+    frame(&ctx, &mut app, 724, 480, vec![Event::Text("Ashen".into())])
+        .textures_delta
+        .clear();
+    assert_eq!(app.selection.query, "Ashen");
+    assert_eq!(app.order.as_ref().unwrap().len(), 1);
+    let result = keyboard(&ctx, &mut app, Key::Tab, Modifiers::NONE);
+    assert_ne!(ctx.memory(|m| m.focused()), Some(focus));
+    assert!(result.platform_output.commands.is_empty());
+    // The final recovery action initially falls below the fold. Tab must
+    // actually reveal it before activation, without touching an installation.
+    update_preview(&mut app, "recovery");
+    frame(&ctx, &mut app, 724, 480, vec![])
+        .textures_delta
+        .clear();
+    tab_to(&ctx, &mut app, "Restore bundled calculator");
+    for _ in 0..2 {
+        frame(&ctx, &mut app, 724, 480, vec![])
+            .textures_delta
+            .clear();
+    }
+    let tree = frame(&ctx, &mut app, 724, 480, vec![])
+        .platform_output
+        .accesskit_update
+        .unwrap();
+    let node = tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap();
+    let rect = node.1.bounds().expect("restore action bounds");
+    assert!(
+        rect.y0 > 70. && rect.y1 < 480.,
+        "recovery action is clipped {rect:?}"
+    );
+    keyboard(&ctx, &mut app, Key::Escape, Modifiers::NONE);
+    assert!(!app.updates.open);
+    // Never contact a configured release origin from an offscreen input test.
+    app.updates.source = dir.path().to_string_lossy().to_string();
+    keyboard(&ctx, &mut app, Key::U, Modifiers::ALT);
+    assert!(app.updates.open);
+    keyboard(&ctx, &mut app, Key::Num3, Modifiers::ALT);
+    assert_eq!(app.page, Page::Quick);
+    keyboard(&ctx, &mut app, Key::Escape, Modifiers::NONE);
+    assert!(!app.updates.open);
+    assert_eq!(app.selection.query, "Ashen");
+    keyboard(&ctx, &mut app, Key::Num3, Modifiers::ALT);
+    assert_eq!(app.page, Page::History);
+    assert_eq!(app.league, PRACTICE);
+}
+
+fn with_conflict(summary: &mut crate::snapshots::Summary) {
+    summary.conflicts = vec!["Ring 1".into(), "Boots".into()];
+    summary.warnings = vec!["Reported level 77 conflicts with the latest import".into()];
+    summary.level = 77;
+    summary.synced = AT;
+}
+
+#[test]
+fn scaled_desktops_can_reach_all_seven_pages_and_selected_values_without_input_side_effects() {
+    for page in Page::ALL {
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = fixture(&ctx, dir.path());
+        app.page = page;
+        let control = match page {
+            Page::Quick => "Check drops",
+            Page::History => {
+                let db = storage::open(dir.path(), false).unwrap();
+                app.table = Table::history(&history::list(&db, PRACTICE, "", "", 100).unwrap(), AT);
+                "History character"
+            }
+            Page::Upgrade => {
+                app.table = Table::default();
+                "Add character"
+            }
+            Page::Uniques | Page::Bases | Page::Exchange | Page::Cache => {
+                let (screen, title, action) = match page {
+                    Page::Uniques => ("uniques", "Unique index", "Search the index"),
+                    Page::Bases => ("bases", "Crafting bases", "Item level"),
+                    Page::Exchange => ("exchange", "Average prices", "Search the index"),
+                    _ => ("cache", "Price coverage", "Import snapshot"),
+                };
+                market_preview(&mut app, screen);
+                assert_eq!(app.table.title, title);
+                action
+            }
+        };
+        for (width, height, scale) in [
+            (640., 380., 2.),
+            (724., 480., 1.5),
+            (860., 494., 1.75),
+            (1120., 670., 1.25),
+            (1520., 905., 1.),
+        ] {
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, height))),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(scale);
+            let mut response = ctx.run_ui(input, |ui| app.draw(ui));
+            response.textures_delta.clear();
+            assert_eq!(response.pixels_per_point, scale);
+            assert!(response.platform_output.commands.is_empty());
+            let update = response.platform_output.accesskit_update.unwrap();
+            let labels: Vec<_> = update.nodes.iter().filter_map(|(_, n)| n.label()).collect();
+            assert!(labels.contains(&page.title()));
+            assert!(
+                labels.iter().any(|label| label.starts_with(control)),
+                "{page:?} {width}x{height} is missing {control} in {labels:?}"
+            );
+            assert!(!response.shapes.is_empty());
+        }
+        assert_eq!(app.selected(), Vec::<i64>::new());
+        if page == Page::Upgrade {
+            let item =
+                crate::snapshots::local(PRACTICE, "Example", None, crate::engine::DEMO, None)
+                    .unwrap();
+            let mut s = item.summary().unwrap();
+            with_conflict(&mut s);
+            app.upgrade_reply(
+                &ctx,
+                super::upgrade::Answer::Ready(
+                    vec![s],
+                    Arc::new(crate::account::Account::local(dir.path())),
+                ),
+            );
+            tab_to(&ctx, &mut app, "Saved snapshot details");
+            keyboard(&ctx, &mut app, Key::Enter, Modifiers::NONE);
+            assert!(app.upgrade.details);
+            let mut output = frame(&ctx, &mut app, 724, 480, vec![]);
+            output.textures_delta.clear();
+            let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+            for expected in [
+                "Ring 1",
+                "Boots",
+                "Reported level 77",
+                &storage::timestamp(AT),
+            ] {
+                assert!(
+                    nodes
+                        .iter()
+                        .filter_map(|(_, n)| n.label().or(n.value()))
+                        .any(|label| label.contains(expected)),
+                    "missing {expected}"
+                );
+            }
+            keyboard(&ctx, &mut app, Key::Escape, Modifiers::NONE);
+            assert!(!app.upgrade.details);
+        }
+    }
+}
+
+pub(super) fn tab_to(ctx: &Context, app: &mut Assistant, label: &str) -> Id {
+    let mut visited = vec![];
+    for _ in 0..52 {
+        let response = keyboard(ctx, app, Key::Tab, Modifiers::NONE);
+        assert!(response.platform_output.commands.is_empty());
+        let next = response.platform_output.accesskit_update.unwrap();
+        if let Some(text) = next
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == next.focus)
+            .and_then(|(_, node)| node.label())
+        {
+            if text.starts_with(label) {
+                return ctx.memory(|m| m.focused()).expect("keyboard focus");
+            }
+            visited.push(text.to_string());
+        }
+    }
+    panic!("Could not reach {label} by Tab. Visited {visited:?}");
+}
+#[test]
+fn keyboard_selects_opens_and_copies_one_row_to_an_offscreen_output() {
+    // Capture egui's request without involving eframe or the system clipboard.
+    let ctx = Context::default();
+    ctx.enable_accesskit();
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = fixture(&ctx, dir.path());
+    frame(&ctx, &mut app, 724, 480, vec![])
+        .textures_delta
+        .clear();
+    tab_to(&ctx, &mut app, "Select Ashen Mantle");
+    keyboard(&ctx, &mut app, Key::Space, Modifiers::NONE);
+    assert_eq!(app.selected(), [1]);
+    let row = tab_to(&ctx, &mut app, "Details for Ashen Mantle");
+    let opened = keyboard(&ctx, &mut app, Key::Enter, Modifiers::NONE);
+    assert!(opened.platform_output.commands.is_empty());
+    assert_eq!(app.row.as_ref().and_then(|r| r.loot_id), Some(1));
+    tab_to(&ctx, &mut app, "Copy row and details");
+    let copied = keyboard(&ctx, &mut app, Key::Enter, Modifiers::NONE);
+    assert!(
+        matches!(copied.platform_output.commands.as_slice(),[OutputCommand::CopyText(text)]
+        if text.contains("Ashen Mantle") && text.contains("12 Div"))
+    );
+    keyboard(&ctx, &mut app, Key::Escape, Modifiers::NONE);
+    assert!(app.row.is_none());
+    assert_eq!(ctx.memory(|m| m.focused()), Some(row));
+    frame(&ctx, &mut app, 724, 480, vec![])
+        .textures_delta
+        .clear();
+    assert_eq!(ctx.memory(|m| m.focused()), Some(row));
+    assert_eq!(app.selected(), [1]);
 }

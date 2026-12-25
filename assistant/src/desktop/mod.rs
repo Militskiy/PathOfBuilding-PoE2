@@ -6,6 +6,7 @@ mod panels;
 #[cfg(test)]
 mod render;
 mod theme;
+mod updates;
 mod upgrade;
 use crate::{
     input::WindowsHistory,
@@ -253,7 +254,9 @@ struct Assistant {
     market: market::Market,
     market_sender: Sender<market::Message>,
     market_receiver: Receiver<market::Message>,
-    engine_dialog: bool,
+    updates: updates::Updates,
+    report_open: bool,
+    return_focus: Option<Id>,
 }
 impl Assistant {
     fn empty(ctx: &Context, home: PathBuf) -> Self {
@@ -289,7 +292,9 @@ impl Assistant {
             market: Default::default(),
             market_sender,
             market_receiver,
-            engine_dialog: false,
+            updates: Default::default(),
+            report_open: false,
+            return_focus: None,
         }
     }
     fn start(ctx: &Context, home: PathBuf) -> Self {
@@ -373,6 +378,7 @@ impl Assistant {
         self.row = None;
         self.sample = None;
         self.comparison = None;
+        self.report_open = false;
         self.market.quote = None;
         self.market.import_open = false;
         self.market.reload = false;
@@ -458,6 +464,7 @@ impl Assistant {
         }
     }
     fn pump(&mut self, ctx: &Context) {
+        self.poll_updates(ctx);
         self.poll_market(ctx);
         while let Ok(msg) = self.receiver.try_recv() {
             if msg.epoch != self.epoch {
@@ -591,12 +598,62 @@ impl Assistant {
             ))
         })
     }
+    fn dialog_open(&self) -> bool {
+        self.updates.open
+            || self.report_open
+            || self.upgrade.dialog
+            || self.upgrade.details
+            || self.row.is_some()
+            || self.comparison.is_some()
+            || self.market.quote.is_some()
+            || self.market.import_open
+            || self.choose
+    }
+    fn shortcuts(&mut self, ctx: &Context) {
+        if self.dialog_open() || Popup::is_any_open(ctx) {
+            return;
+        }
+        let digits = [
+            Key::Num1,
+            Key::Num2,
+            Key::Num3,
+            Key::Num4,
+            Key::Num5,
+            Key::Num6,
+            Key::Num7,
+        ];
+        if let Some(i) = ctx.input_mut(|input| {
+            digits
+                .iter()
+                .position(|key| input.consume_key(Modifiers::ALT, *key))
+        }) {
+            self.switch(ctx, Page::ALL[i]);
+        } else if ctx.input_mut(|input| input.consume_key(Modifiers::ALT, Key::U)) {
+            self.open_updates(ctx);
+        }
+    }
     fn draw(&mut self, ui: &mut Ui) {
+        let was_open = self.dialog_open();
+        let focus = ui.memory(|m| m.focused());
         self.pump(ui.ctx());
+        self.shortcuts(ui.ctx());
         self.panels(ui);
         self.dialogs(ui.ctx());
         self.character_dialog(ui.ctx());
         self.market_dialogs(ui.ctx());
+        self.update_dialog(ui.ctx());
+        let open = self.dialog_open();
+        if open && !was_open {
+            self.return_focus = focus;
+        }
+        // egui blocks the underlying controls for one last pass after a
+        // modal closes. Restore focus after those widgets register again.
+        if !open && was_open {
+            ui.ctx().request_repaint();
+        } else if !open && let Some(id) = self.return_focus.take() {
+            ui.memory_mut(|m| m.request_focus(id));
+            ui.ctx().request_repaint();
+        }
     }
 }
 impl eframe::App for Assistant {
@@ -605,6 +662,9 @@ impl eframe::App for Assistant {
     }
 }
 pub fn launch(home: PathBuf) -> Result<()> {
+    launch_with_recovery(home, false)
+}
+pub fn launch_with_recovery(home: PathBuf, damaged: bool) -> Result<()> {
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(egui::IconData {
@@ -614,13 +674,20 @@ pub fn launch(home: PathBuf) -> Result<()> {
             })
             .with_title("PoE2 Assistant")
             .with_inner_size([1280., 828.])
-            .with_min_inner_size([890., 640.]),
+            .with_min_inner_size([724., 480.]),
         ..Default::default()
     };
     eframe::run_native(
         "PoE2 Assistant",
         opts,
-        Box::new(move |cc| Ok(Box::new(Assistant::start(&cc.egui_ctx, home)))),
+        Box::new(move |cc| {
+            let mut app = Assistant::start(&cc.egui_ctx, home);
+            if damaged {
+                app.updates.recovery = true;
+                app.open_updates(&cc.egui_ctx);
+            }
+            Ok(Box::new(app))
+        }),
     )
     .map_err(|_| anyhow::anyhow!("Could not start the Windows renderer"))
 }

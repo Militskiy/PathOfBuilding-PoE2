@@ -5,8 +5,9 @@ The reference evidence column names the inspected working source or synthetic te
 | Capability | Reference evidence | Implementation | Test | Status | Remaining gap |
 | --- | --- | --- | --- | --- | --- |
 | doctor, init | cli, store | src/storage | fresh home and doctor | Verified M2 | — |
-| desktop-info, seven pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | src/desktop | offscreen, late result | Verified M4 | release states in M6 |
-| engine | pob_engine, pob.lua, simulation, worker | src/engine, pack.rs | --engine-audit, repeated_real_comparisons | Verified M1 | distribution UI in M6 |
+| desktop-info, seven pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | src/desktop | offscreen, AccessKit, late result, private desktop | Verified M4, M6 | manual screen reader review pending |
+| engine | pob_engine, pob.lua, simulation, worker | src/engine, pack.rs | --engine-audit, repeated_real_comparisons | Verified M1, M6 | local development trust |
+| updates, engine check, install, verify, rollback and recovery | launcher, release and rollback tools | src/release, src/desktop/updates | signed application pair and calculator recovery | Verified local M6 | no production feed |
 | pob-release, pob-desktop | pob_release, pob_desktop, handoff.rs | updates | bad candidate | Superseded | one host and pack |
 | quick-loot | test_quick_loot | src/loot | quick, quick_bench | Verified M2, M4 | — |
 | ql, ql.ps1 | cli, ql.ps1 | src/cli, scripts/ql.ps1 | supplied mode, report privacy | Verified M2 | — |
@@ -17,7 +18,7 @@ The reference evidence column names the inspected working source or synthetic te
 | loot-prices | loot_prices, valuation | src/price | spread, stale, overlap, standout, scopes | Verified M2, M4 | — |
 | gear-check, simulate | simulation, test_loadout | gear | calculator, characters | Verified M3 | unsupported modifiers flagged |
 | character-list, characters | roster, desktop | account and snapshots | cross-league and roster-only tests | Verified M3 | local summaries by default |
-| account-session, character-sync | account, account_session, test_character_import | account and snapshots | synthetic PKCE and signed calculator | Verified synthetic M3 | live sign-in excluded |
+| account-session, character-sync | account, account_session, test_character_import | account and snapshots | synthetic PKCE, desktop sync and signed calculator | Verified synthetic M3, M6 | live sign-in excluded, Squire data refused |
 | character-page | roster | snapshots/bookmark | console, migration | Verified M5 | local validated shortcut only |
 | Desktop response listener, log watcher, follow, sync-received | pob_handoff, pob_window, build_sync | account | no background login | Superseded | preserved local data |
 | builds | saved_builds | cli/characters | console | Verified M5 | explicit folder or assistant imports only |
@@ -41,7 +42,7 @@ The reference evidence column names the inspected working source or synthetic te
 | craft | crafting, recipes | craft | crafting, calculator | Verified M5 | limited to supported methods, unknown odds |
 | progress | progress, progress_sim, progress.lua | progression, engine/bridge.lua | progression, calculator | Verified M5 | bounded disposable plan |
 | migrate | store, build_sync, desktop, providers | migration | migration tests, original Python fixture | Verified synthetic M5 | real migration requires explicit request |
-| Windows distribution | Build-Desktop, package_desktop | release | clean extraction | Planned M6 | isolated PATH |
+| Windows distribution | Build-Desktop, package_desktop | release | Test-Portable, clean extraction under a restricted PATH | Verified local M6 | publication and production signing excluded |
 
 ## Reference boundaries
 

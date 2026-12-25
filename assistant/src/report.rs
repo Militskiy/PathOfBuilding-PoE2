@@ -14,6 +14,12 @@ pub struct Column {
     pub title: String,
     pub width: f32,
     pub numeric: bool,
+    #[serde(default)]
+    pub compact_width: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    short: Option<(String, f32)>,
+    #[serde(default)]
+    pub timestamp: bool,
 }
 impl Column {
     pub fn text(title: &str, width: f32) -> Self {
@@ -21,14 +27,38 @@ impl Column {
             title: title.into(),
             width,
             numeric: false,
+            compact_width: width,
+            short: None,
+            timestamp: false,
         }
     }
     pub fn number(title: &str, width: f32) -> Self {
         Self {
-            title: title.into(),
-            width,
             numeric: true,
+            ..Self::text(title, width)
         }
+    }
+    pub fn time(title: &str, width: f32) -> Self {
+        Self {
+            timestamp: true,
+            ..Self::number(title, width)
+        }
+    }
+    pub fn narrow(mut self, width: f32) -> Self {
+        self.compact_width = width;
+        self
+    }
+    pub fn abbreviate(mut self, below: f32, header: &str) -> Self {
+        self.short = Some((header.to_owned(), below));
+        self
+    }
+    pub fn heading(&self, width: f32) -> String {
+        if let Some((short, threshold)) = &self.short
+            && width < *threshold
+        {
+            return short.clone();
+        }
+        self.title.to_uppercase()
     }
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -385,16 +415,22 @@ fn drop_row(d: &loot::Drop, at: i64, history: bool) -> Row {
 }
 fn columns(history: bool) -> Vec<Column> {
     let mut cols = vec![
-        Column::text("Item", 159.),
-        Column::text("Action", 108.),
-        Column::number("Grade", 93.),
-        Column::number("Ballpark", 166.),
-        Column::number("Spread", 106.),
-        Column::number("Samples", 77.),
-        Column::number(if history { "Saved" } else { "Age" }, 82.),
+        Column::text("Item", 159.).narrow(if history { 104. } else { 119. }),
+        Column::text("Action", 108.).narrow(if history { 73. } else { 80. }),
+        Column::number("Grade", 93.).narrow(if history { 61. } else { 68. }),
+        Column::number("Ballpark", 166.).narrow(if history { 103. } else { 117. }),
+        Column::number("Spread", 106.).narrow(if history { 62. } else { 72. }),
+        Column::number("Samples", 77.)
+            .narrow(if history { 42. } else { 56. })
+            .abbreviate(54., "ASKS"),
+        Column::number(if history { "Saved" } else { "Age" }, 82.).narrow(if history {
+            47.
+        } else {
+            54.
+        }),
     ];
     if history {
-        cols.insert(1, Column::text("Base", 145.));
+        cols.insert(1, Column::text("Base", 145.).narrow(75.));
     }
     cols
 }

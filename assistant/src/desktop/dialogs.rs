@@ -2,37 +2,65 @@ use super::{theme::*, *};
 
 impl Assistant {
     pub(super) fn dialogs(&mut self, ctx: &Context) {
-        if ctx.input(|i| i.key_pressed(Key::Escape)) {
-            self.choose = false;
-            self.engine_dialog = false;
-            self.row = None;
-            self.sample = None;
-            self.comparison = None;
+        if self.report_open {
+            let close = modal(
+                ctx,
+                Id::unique("summary"),
+                "Report details",
+                Some("Close"),
+                |ui| {
+                    ui.label(
+                        RichText::new(&self.table.title)
+                            .font(serif(20.))
+                            .color(PAPER),
+                    );
+                    ui.add(Label::new(&self.table.summary).selectable(true));
+                    for note in &self.table.notes {
+                        ui.add(Label::new(note).selectable(true));
+                    }
+                    if ui.button("Copy summary").clicked() {
+                        let mut text = vec![self.table.title.as_str(), self.table.summary.as_str()];
+                        text.extend(self.table.notes.iter().map(String::as_str));
+                        ctx.copy_text(text.join("\n"));
+                    }
+                },
+            );
+            self.report_open = !close;
         }
         if self.choose {
             let mut selected = false;
-            Window::new("Choose a league")
-                .collapsible(false)
-                .resizable(false)
-                .open(&mut self.choose)
-                .show(ctx, |ui| {
+            let close = modal(
+                ctx,
+                Id::unique("choose-league"),
+                "Choose a league",
+                Some("Cancel"),
+                |ui| {
                     ui.label("Use the name shown in the game.");
-                    let edit = ui.text_edit_singleline(&mut self.new_league);
-                    selected = ui.button("Use league").clicked()
-                        || edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                });
-            if selected {
+                    let edit = ui.add(
+                        TextEdit::singleline(&mut self.new_league)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("League name"),
+                    );
+                    identify(&edit, "New league name");
+                    let valid = crate::trade::league(self.new_league.trim());
+                    selected = ui
+                        .add_enabled(valid.is_ok(), primary("Use league"))
+                        .clicked()
+                        || valid.is_ok()
+                            && edit.lost_focus()
+                            && ui.input(|i| i.key_pressed(Key::Enter));
+                    if !self.new_league.is_empty()
+                        && let Err(error) = valid
+                    {
+                        ui.colored_label(AMBER, error.to_string());
+                    }
+                },
+            );
+            if close {
+                self.choose = false;
+            } else if selected {
                 self.set_league(ctx, self.new_league.trim().to_owned())
             }
-        }
-        if self.engine_dialog {
-            Window::new("PoB2 calculator")
-                .collapsible(false)
-                .open(&mut self.engine_dialog)
-                .show(ctx, |ui| {
-                    ui.label("The calculator runs only for build calculations.");
-                    ui.label("Quick Loot and Loot History work offline without it.");
-                });
         }
         if self.row.is_some() {
             self.details(ctx)
@@ -48,58 +76,94 @@ impl Assistant {
     }
     fn details(&mut self, ctx: &Context) {
         let Some(row) = self.row.clone() else { return };
-        let mut open = true;
         let mut url = None;
         let mut save = false;
-        Window::new("Item details").anchor(Align2::CENTER_CENTER,Vec2::ZERO).default_height(610.).fade_in(false).open(&mut open).collapsible(false).default_width(512.).vscroll(true).show(ctx,|ui|{
-            ui.label(RichText::new(&row.cells[0].text).font(serif(20.)).color(PAPER));
-            ui.add(Label::new(&row.detail).selectable(true));
-            for note in &row.warnings{ui.colored_label(AMBER,note);}
-            if !row.original.is_empty(){
-                ui.separator();
-                for b in &row.original{ui.label(format!("{} {} · {} samples",crate::price::display(b.median),crate::price::unit(&b.unit),b.sample.map(|n|n.to_string()).unwrap_or("unknown".into())));}
-            }
-            if let Some(s)=&row.search{
-                ui.separator();
-                ui.label(RichText::new("Instant Buyout").color(TEAL).font(strong(15.)));
-                ui.label("Open a search to review current listings. Prices are never fetched automatically.");
-                ui.horizontal_wrapped(|ui|{
-                    if ui.button(if s.engine.is_some(){"EE2 search ↗"}else{"Exact search ↗"}).clicked(){url=Some(s.url.clone())}
-                    if let Some(exact)=&s.exact_url&&ui.button("Exact base ↗").clicked(){url=Some(exact.clone())}
-                    if let Some(wider)=&s.broader_url&&ui.button("Broader ↗").clicked(){url=Some(wider.clone())}
-                });
-                if self.table.can_save{
-                    if self.sample.is_none()&&ui.button("Save reviewed asks").clicked(){self.sample=Some(SampleForm::default())}
-                    if let Some(form)=&mut self.sample{
-                        let mut scope=0u8;
-                        if form.broader{scope=1}else if form.key!=s.key&&s.exact_key.as_deref()==Some(&form.key){scope=2}
-                        ui.horizontal_wrapped(|ui|{
-                            ui.selectable_value(&mut scope,0,"Matching");
-                            if s.broader_url.is_some(){ui.selectable_value(&mut scope,1,"Broader");}
-                            if s.exact_key.as_ref().is_some_and(|k|k!=&s.key){ui.selectable_value(&mut scope,2,"Exact base");}
-                        });
-                        let key=if scope==2{s.exact_key.as_ref().unwrap_or(&s.key)}else{&s.key};
-                        if form.key!=*key||form.broader!=(scope==1){
-                            form.key=key.clone();form.broader=scope==1;
-                            form.url=match scope{1=>s.broader_url.clone(),2=>s.exact_url.clone(),_=>Some(s.url.clone())}.unwrap_or_default();
-                            form.asks.clear();form.matches.clear();form.fee.clear();
-                        }
-                        ui.label("Official share link for the reviewed search");
-                        ui.add(TextEdit::singleline(&mut form.url).desired_width(f32::INFINITY));
-                        ui.label("Asks in original currencies");
-                        ui.add(TextEdit::singleline(&mut form.asks).hint_text("ex=3 ex=4 ex=4").desired_width(f32::INFINITY));
-                        ui.horizontal(|ui|{
-                            ui.add(TextEdit::singleline(&mut form.matches).desired_width(140.).hint_text("Matches"));
-                            ui.add(TextEdit::singleline(&mut form.fee).desired_width(140.).hint_text("Gold fee"));
-                        });
-                        ui.add(TextEdit::singleline(&mut form.stamp).hint_text("ISO time with zone, or leave blank for now").desired_width(f32::INFINITY));
-                        save=ui.add_enabled(!self.busy,Button::new("Save observation")).clicked();
+        let close = modal(
+            ctx,
+            Id::unique("item-details"),
+            "Item details",
+            Some("Close"),
+            |ui| {
+                ui.label(
+                    RichText::new(&row.cells[0].text)
+                        .font(serif(20.))
+                        .color(PAPER),
+                );
+                ui.add(Label::new(&row.detail).selectable(true));
+                for note in &row.warnings {
+                    ui.colored_label(AMBER, note);
+                }
+                if !row.original.is_empty() {
+                    ui.separator();
+                    for b in &row.original {
+                        let samples = b.sample.map(|n| n.to_string()).unwrap_or("unknown".into());
+                        ui.label(format!(
+                            "{} {} · {samples} samples",
+                            crate::price::display(b.median),
+                            crate::price::unit(&b.unit)
+                        ));
                     }
                 }
-            }
-            self.error_notice(ui);
-        });
-        if !open {
+                let text = self
+                    .table
+                    .columns
+                    .iter()
+                    .zip(&row.cells)
+                    .map(|(column, cell)| format!("{}  ·  {}", column.title, cell.text))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                ui.collapsing("All row values", |ui| {
+                    ui.add(Label::new(&text).selectable(true));
+                });
+                if ui.button("Copy row and details").clicked() {
+                    ctx.copy_text(format!("{text}\n{}", row.detail));
+                }
+                if let Some(search) = &row.search {
+                    ui.separator();
+                    ui.label(
+                        RichText::new("Instant Buyout")
+                            .color(TEAL)
+                            .font(strong(15.)),
+                    );
+                    ui.label(
+                        "Open a search to review current listings. A link does not confirm stock.",
+                    );
+                    if search.engine.is_some() {
+                        ui.label("The modifier search uses Exiled Exchange 2 filters built into this app.");
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        let label = if search.engine.is_some() {
+                            "Modifier search ↗"
+                        } else {
+                            "Exact search ↗"
+                        };
+                        if ui.button(label).clicked() {
+                            url = Some(search.url.clone())
+                        }
+                        if let Some(link) = &search.exact_url
+                            && ui.button("Exact base ↗").clicked()
+                        {
+                            url = Some(link.clone())
+                        }
+                        if let Some(link) = &search.broader_url
+                            && ui.button("Broader ↗").clicked()
+                        {
+                            url = Some(link.clone())
+                        }
+                    });
+                    if self.table.can_save {
+                        if self.sample.is_none() && ui.button("Save reviewed asks").clicked() {
+                            self.sample = Some(SampleForm::default())
+                        }
+                        if let Some(form) = &mut self.sample {
+                            save = form.edit(ui, search, !self.busy);
+                        }
+                    }
+                }
+                self.error_notice(ui);
+            },
+        );
+        if close {
             self.row = None;
             self.sample = None;
             return;
@@ -123,19 +187,16 @@ impl Assistant {
         let Some(c) = self.comparison.clone() else {
             return;
         };
-        let mut open = true;
         let mut report = false;
         let mut forget = false;
         let mut swap = false;
         let ids = [c.before.loot_id.unwrap(), c.after.loot_id.unwrap()];
-        Window::new("Compare versions")
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-            .fade_in(false)
-            .open(&mut open)
-            .collapsible(false)
-            .default_width(510.)
-            .vscroll(true)
-            .show(ctx, |ui| {
+        let close = modal(
+            ctx,
+            Id::unique("version-review"),
+            "Compare versions",
+            Some("Close"),
+            |ui| {
                 ui.label(
                     RichText::new(format!("{}   #{} → #{}", c.before.name, ids[0], ids[1]))
                         .font(serif(20.))
@@ -170,18 +231,20 @@ impl Assistant {
                     forget = ui.button("Remove cost report").clicked();
                 } else {
                     ui.horizontal(|ui| {
-                        ui.add(
+                        let cost = ui.add(
                             TextEdit::singleline(&mut self.spending)
                                 .desired_width(112.)
                                 .hint_text("Cost in Ex"),
                         );
+                        identify(&cost, "Crafting cost in Ex");
                         report = ui.button("Report cost").clicked();
                         swap = ui.button("Swap order").clicked();
                     });
                 }
                 self.error_notice(ui);
-            });
-        if !open {
+            },
+        );
+        if close {
             self.comparison = None;
             return;
         }
@@ -195,5 +258,80 @@ impl Assistant {
         } else if swap {
             self.compare(ctx, [ids[1], ids[0]], history::Spending::Show)
         }
+    }
+}
+
+impl SampleForm {
+    fn edit(&mut self, ui: &mut Ui, search: &crate::trade::filters::Search, enabled: bool) -> bool {
+        #[derive(PartialEq)]
+        enum Scope {
+            Matching,
+            Broader,
+            Base,
+        }
+        let mut scope = if self.broader {
+            Scope::Broader
+        } else if self.key != search.key && search.exact_key.as_deref() == Some(&self.key) {
+            Scope::Base
+        } else {
+            Scope::Matching
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut scope, Scope::Matching, "Matching");
+            if search.broader_url.is_some() {
+                ui.selectable_value(&mut scope, Scope::Broader, "Broader");
+            }
+            if search.exact_key.as_ref().is_some_and(|k| k != &search.key) {
+                ui.selectable_value(&mut scope, Scope::Base, "Exact base");
+            }
+        });
+        let (key, link) = match scope {
+            Scope::Matching => (&search.key, Some(&search.url)),
+            Scope::Base => (
+                search.exact_key.as_ref().unwrap_or(&search.key),
+                search.exact_url.as_ref(),
+            ),
+            Scope::Broader => (&search.key, search.broader_url.as_ref()),
+        };
+        if self.key != *key || self.broader != (scope == Scope::Broader) {
+            *self = Self {
+                key: key.clone(),
+                broader: scope == Scope::Broader,
+                url: link.cloned().unwrap_or_default(),
+                ..Default::default()
+            };
+        }
+        ui.label("Official share link for the reviewed search");
+        let link = ui.add(TextEdit::singleline(&mut self.url).desired_width(f32::INFINITY));
+        identify(&link, "Official trade link");
+        ui.label("Asks in original currencies");
+        let asks = ui.add(
+            TextEdit::singleline(&mut self.asks)
+                .hint_text("ex=3 ex=4 ex=4")
+                .desired_width(f32::INFINITY),
+        );
+        identify(&asks, "Asking prices in original currencies");
+        ui.horizontal_wrapped(|ui| {
+            let matches = ui.add(
+                TextEdit::singleline(&mut self.matches)
+                    .desired_width(140.)
+                    .hint_text("Matches"),
+            );
+            identify(&matches, "Number of matches");
+            let fee = ui.add(
+                TextEdit::singleline(&mut self.fee)
+                    .desired_width(140.)
+                    .hint_text("Gold fee"),
+            );
+            identify(&fee, "Gold fee");
+        });
+        let stamp = ui.add(
+            TextEdit::singleline(&mut self.stamp)
+                .hint_text("ISO time with zone, or leave blank for now")
+                .desired_width(f32::INFINITY),
+        );
+        identify(&stamp, "Observation time");
+        ui.add_enabled(enabled, primary("Save observation"))
+            .clicked()
     }
 }

@@ -5,6 +5,7 @@ mod market;
 mod plans;
 mod profiles;
 mod stash;
+mod updates;
 use crate::catalog;
 use crate::{input::WindowsHistory, storage};
 use anyhow::Result;
@@ -36,6 +37,11 @@ pub struct Cli {
 pub enum Command {
     /// Check local storage without opening an account or calculator.
     Doctor,
+    /// Inspect, switch or restore the independently signed PoB2 calculator.
+    Engine(updates::Engine),
+    /// Check, install or recover the Windows application and its calculator.
+    #[command(subcommand)]
+    Updates(updates::Updates),
     /// Preview a legacy snapshot or explicitly apply a verified backup.
     Migrate(crate::migration::Command),
     Init,
@@ -119,6 +125,9 @@ impl Cli {
     }
     pub fn dispatch(self, after: &mut Option<crate::market::cache::Daily>) -> Result<String> {
         *after = None;
+        if let Some(Command::Engine(cmd)) = self.command {
+            return cmd.call(self.home);
+        }
         let home = match self.home {
             Some(path) => path,
             None => storage::default_home()?,
@@ -128,6 +137,8 @@ impl Cli {
             return crate::desktop::launch(home).map(|_| String::new());
         };
         match command {
+            Command::Engine(_) => unreachable!("dispatched with optional positional home"),
+            Command::Updates(cmd) => cmd.call(&home),
             Command::Doctor | Command::Init | Command::DesktopInfo => {
                 let db = storage::open(&home, matches!(command, Command::Init))?;
                 let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;

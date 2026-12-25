@@ -74,6 +74,25 @@ pub fn setup(ctx: &Context) -> TextureHandle {
         }
         fonts.families.insert(family, list);
     }
+    // A name can contain a script that is missing from the primary typeface.
+    // Load only local Windows fallbacks. One font per family is sufficient.
+    for candidates in [
+        ["msyh.ttc", "simsun.ttc"],
+        ["malgun.ttf", "gulim.ttc"],
+        ["YuGothM.ttc", "msgothic.ttc"],
+    ] {
+        for file in candidates {
+            if let Ok(data) = std::fs::read(dir.join(file)) {
+                fonts
+                    .font_data
+                    .insert(file.into(), FontData::from_owned(data).into());
+                for family in fonts.families.values_mut() {
+                    family.push(file.into());
+                }
+                break;
+            }
+        }
+    }
     ctx.set_fonts(fonts);
     ctx.set_theme(Theme::Dark);
     ctx.global_style_mut(|s| {
@@ -286,15 +305,37 @@ pub fn pill_color(value: &str) -> Color32 {
     }
 }
 
+pub fn identify(response: &Response, label: &str) {
+    response
+        .ctx
+        .accesskit_node_builder(response.id, |node| node.set_label(label));
+}
 pub fn click(ui: &mut Ui, r: Rect, id: impl std::hash::Hash + std::fmt::Debug) -> Response {
-    ui.interact(r, ui.scope_id().with(id), Sense::click())
-        .on_hover_cursor(CursorIcon::PointingHand)
+    let response = ui
+        .interact(r, ui.scope_id().with(id), Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand);
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
+    response
 }
 
 pub fn button(ui: &mut Ui, r: Rect, id: &str, name: &str, gold: bool, enabled: bool) -> bool {
     let response = enabled.then(|| click(ui, r, id));
     if let Some(s) = &response {
-        s.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+        s.widget_info(|| {
+            WidgetInfo::labeled(
+                Role::Button,
+                true,
+                match id {
+                    "previous" => "Previous page",
+                    "next" => "Next page",
+                    "clear-notice" => "Dismiss notice",
+                    "cache-rail" => "Refresh market",
+                    _ => name,
+                },
+            )
+        });
     }
     let hover = response
         .as_ref()
@@ -329,4 +370,82 @@ pub fn button(ui: &mut Ui, r: Rect, id: &str, name: &str, gold: bool, enabled: b
         stroke(p, r.expand(2.), 5, TEAL);
     }
     response.is_some_and(|s| s.clicked())
+}
+
+/// egui gives Tab focus even to a clipped button. Reveal it in its own
+/// scroller when focus changes, without fighting subsequent manual scrolling.
+pub fn reveal_focus(ui: &Ui) {
+    if let Some(id) = ui.memory(|m| m.focused())
+        && let Some(control) = ui.ctx().read_response(id)
+        && control.gained_focus()
+        && control.layer_id == ui.layer_id()
+        && ui.min_rect().contains(control.rect.center())
+    {
+        control.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+    }
+}
+
+/// A consistent title and dismiss control remain visible when the body scrolls.
+/// Reset the height limit every frame so a short consent screen can grow into
+/// a full snapshot or recovery review without inheriting the old size.
+pub fn modal(
+    ctx: &Context,
+    id: Id,
+    heading: &str,
+    dismiss: Option<&str>,
+    content: impl FnOnce(&mut Ui),
+) -> bool {
+    let area = ctx.content_rect().size();
+    let width = (area.x - 74.).clamp(240., 536.);
+    let height = (area.y - 78.).max(156.);
+    let mut close = false;
+    let popup = Modal::new(id)
+        .area(
+            Modal::default_area(id)
+                .fade_in(false)
+                .default_size(vec2(width + 44., height + 44.)),
+        )
+        .backdrop_color(Color32::from_black_alpha(167))
+        .frame(
+            Frame::new()
+                .fill(PANEL)
+                .stroke(Stroke::new(1., BRASS))
+                .corner_radius(8)
+                .inner_margin(22),
+        )
+        .show(ctx, |ui| {
+            ui.set_width(width);
+            ui.set_max_height(height);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(heading).font(serif(25.)).color(PAPER));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    close = ui
+                        .add_enabled(dismiss.is_some(), Button::new(dismiss.unwrap_or("Close")))
+                        .clicked();
+                });
+            });
+            ui.add_space(8.);
+            ui.separator();
+            ui.add_space(6.);
+            // High-DPI and small windows can put the final action below the fold.
+            // Keep the thumb visible without requiring the pointer to enter first.
+            ui.spacing_mut().scroll = egui::style::ScrollStyle {
+                foreground_color: true,
+                floating_allocated_width: 8.,
+                ..egui::style::ScrollStyle::thin()
+            };
+            ScrollArea::vertical()
+                .id_salt(heading)
+                .max_height((height - 65.).max(100.))
+                .show(ui, |ui| {
+                    content(ui);
+                    reveal_focus(ui);
+                });
+        });
+    dismiss.is_some() && (close || popup.should_close())
+}
+pub fn primary(text: &str) -> Button<'static> {
+    Button::new(RichText::new(text).font(strong(14.)).color(INK))
+        .fill(GOLD)
+        .min_size(vec2(144., 35.))
 }

@@ -20,7 +20,7 @@ pub(super) fn choice<T: PartialEq + Clone>(
             .max_rect(r)
             .layout(Layout::left_to_right(Align::Center)),
     );
-    ComboBox::from_id_salt(id)
+    let response = ComboBox::from_id_salt(id)
         .width(r.width())
         .wrap_mode(TextWrapMode::Truncate)
         .selected_text(text)
@@ -31,7 +31,32 @@ pub(super) fn choice<T: PartialEq + Clone>(
         })
         .response
         .on_hover_text(text);
+    identify(&response, &format!("{} · {text}", field_name(id, empty)));
     *selected != old
+}
+fn field_name<'a>(id: &'a str, fallback: &'a str) -> &'a str {
+    match id {
+        "league" => "League",
+        "feed" => "Drop source",
+        "save" => "Loot history",
+        "prices" => "Instant Buyout pricing",
+        "format" => "Results format",
+        "character" => "Character",
+        "skill" => "PoB2 skill",
+        "compare-source" => "Saved items",
+        "recent" | "last" | "last-gear" => "Number of items",
+        "file" => "Item file",
+        "batch" => "Pending batch ID",
+        "new-league" => "League name",
+        "history-owner" => "History character",
+        "filter" => "Filter results",
+        "market-search" => "Search the index",
+        "level" => "Item level",
+        "QUALITY" => "Quality",
+        "SOCKETS" => "Sockets",
+        _ if !fallback.is_empty() => fallback,
+        _ => id,
+    }
 }
 pub(super) fn field(ui: &mut Ui, r: Rect, name: &str) {
     label(
@@ -49,14 +74,16 @@ pub(super) fn text_input(
     value: &mut String,
     hint: &str,
 ) -> Response {
-    ui.put(
+    let response = ui.put(
         r,
         TextEdit::singleline(value)
             .id_salt(id)
             .margin(vec2(9., 6.))
             .hint_text(hint)
             .desired_width(r.width()),
-    )
+    );
+    identify(&response, field_name(id, hint));
+    response
 }
 pub(super) fn card(ui: &mut Ui, r: Rect) {
     ui.painter().rect_filled(r, 5, PANEL);
@@ -64,24 +91,60 @@ pub(super) fn card(ui: &mut Ui, r: Rect) {
 }
 impl Assistant {
     pub(super) fn panels(&mut self, ui: &mut Ui) {
-        let s = ui.max_rect();
-        let sidebar = if s.width() < 1010. {
+        let view = ui.max_rect();
+        let canvas = view.size().max(vec2(724., 480.));
+        if canvas != view.size() {
+            ScrollArea::both()
+                .id_salt("scaled-workspace")
+                .show(ui, |ui| {
+                    let (area, _) = ui.allocate_exact_size(canvas, Sense::hover());
+                    let mut child =
+                        ui.new_child(UiBuilder::new().id_salt("workspace").max_rect(area));
+                    self.workspace(&mut child, area);
+                    reveal_focus(ui);
+                });
+        } else {
+            self.workspace(ui, view);
+        }
+    }
+    fn workspace(&mut self, ui: &mut Ui, s: Rect) {
+        let compact = s.width() < 880. || s.height() < 636.;
+        let sidebar = if compact {
+            80.
+        } else if s.width() < 1010. {
             186.
         } else if s.width() < 1140. {
             205.
         } else {
             234.
         };
-        let height = if s.height() < 740. { 124. } else { 161. };
-        let pad = if s.width() < 1140. { 16. } else { 26. };
+        let height = if s.height() < 590. {
+            88.
+        } else if s.height() < 740. {
+            124.
+        } else {
+            161.
+        };
+        let pad = if compact {
+            10.
+        } else if s.width() < 1140. {
+            16.
+        } else {
+            26.
+        };
+        let gap = if s.height() < 590. { 9. } else { 16. };
         ui.painter().rect_filled(s, 0, BG);
         let rail = rect(s.left(), s.top(), sidebar, s.height());
         let banner = rect(rail.right(), s.top(), s.width() - sidebar, height);
-        self.rail(ui, rail);
+        if compact {
+            self.compact_rail(ui, rail)
+        } else {
+            self.rail(ui, rail)
+        }
         self.header(ui, banner, pad);
         let x = banner.left() + pad;
         let width = (banner.width() - pad * 2.).max(200.);
-        let mut y = banner.bottom() + 16.;
+        let mut y = banner.bottom() + gap;
         if let Some(message) = &self.notice {
             let text = message.as_ref().map_or_else(|v| v.as_str(), |v| v.as_str());
             let col = if message.is_ok() { TEAL } else { BAD };
@@ -126,7 +189,7 @@ impl Assistant {
             Page::Upgrade => self.upgrade_controls(ui, r),
             _ => self.market_controls(ui, r),
         }
-        y += size + 16.;
+        y += size + gap;
         self.results(ui, rect(x, y, width, (s.bottom() - y - pad).max(100.)));
     }
     fn rail(&mut self, ui: &mut Ui, r: Rect) {
@@ -175,6 +238,7 @@ impl Assistant {
             );
             let response = click(ui, area, ("navigation", page));
             response.widget_info(|| WidgetInfo::labeled(Role::Button, true, page.title()));
+            let response = response.on_hover_text(format!("{}  ·  Alt+{}", page.title(), i + 1));
             let selected = self.page == page;
             let hover = response.hovered() || response.has_focus();
             if selected {
@@ -242,21 +306,36 @@ impl Assistant {
         let x = r.left() + pad + 2.;
         let y = r.top() + if r.height() > 140. { 17. } else { 10. };
         label(&p, pos2(x, y + 17.), "LEAGUE", strong(11.), GOLD);
-        let title_y = r.bottom() - if r.height() > 140. { 69. } else { 56. };
+        let title_y = r.bottom()
+            - if r.height() < 100. {
+                23.
+            } else if r.height() > 140. {
+                69.
+            } else {
+                56.
+            };
         label(
             &p,
             pos2(x, title_y),
             self.page.title(),
-            serif(if r.height() > 140. { 37. } else { 31. }),
+            serif(if r.height() < 100. {
+                26.
+            } else if r.height() > 140. {
+                37.
+            } else {
+                31.
+            }),
             PAPER,
         );
-        label(
-            &p,
-            pos2(x, r.bottom() - if r.height() > 140. { 27. } else { 20. }),
-            self.page.subtitle(),
-            body(15.),
-            rgb(197, 199, 190),
-        );
+        if r.height() >= 100. {
+            label(
+                &p,
+                pos2(x, r.bottom() - if r.height() > 140. { 27. } else { 20. }),
+                self.page.subtitle(),
+                body(15.),
+                rgb(197, 199, 190),
+            );
+        }
         let mut selected = self.league.clone();
         let mut choices: Vec<_> = self
             .leagues
@@ -300,11 +379,11 @@ impl Assistant {
             ui,
             rect(r.right() - pad - 198., y, 198., 34.),
             "engine",
-            "PoB2 calculator",
+            "Check for updates",
             false,
             true,
         ) {
-            self.engine_dialog = true
+            self.open_updates(ui.ctx())
         }
     }
     fn no_league(&mut self, ui: &mut Ui, r: Rect) {
@@ -503,5 +582,67 @@ impl Assistant {
             self.upgrade_ids = ids;
             self.switch(ui.ctx(), Page::Upgrade);
         }
+    }
+}
+
+impl Assistant {
+    // Keep every page and the refresh action available on scaled laptop displays.
+    fn compact_rail(&mut self, ui: &mut Ui, r: Rect) {
+        let p = ui.painter().clone();
+        p.rect_filled(r, 0, RAIL);
+        line(&p, r.right_top(), r.right_bottom(), rgb(69, 57, 42));
+        let x = r.center().x;
+        crest(&p, pos2(x, r.top() + 23.), 0.82);
+        let step = ((r.height() - 144.) / 7.).min(60.);
+        let labels = [
+            "Quick", "Upgrade", "History", "Uniques", "Bases", "Exchange", "Cache",
+        ];
+        for (i, page) in Page::ALL.into_iter().enumerate() {
+            let area = rect(
+                r.left() + 4.,
+                r.top() + 46. + step * i as f32,
+                r.width() - 8.,
+                step - 3.,
+            );
+            let response = click(ui, area, ("navigation", page));
+            let selected = self.page == page;
+            response
+                .widget_info(|| WidgetInfo::selected(Role::Button, true, selected, page.title()));
+            let fg = if selected { GOLD } else { TEXT };
+            if selected || response.hovered() {
+                p.rect_filled(
+                    area,
+                    4,
+                    if selected {
+                        rgb(48, 41, 31)
+                    } else {
+                        rgb(30, 34, 37)
+                    },
+                );
+            }
+            if response.has_focus() {
+                stroke(&p, area, 4, TEAL)
+            }
+            icon(
+                &p,
+                page,
+                area.center() - vec2(0., 8.),
+                if selected { GOLD } else { MUTED },
+            );
+            center(
+                &p,
+                area.center() + vec2(0., 12.),
+                labels[i],
+                strong(11.5),
+                fg,
+            );
+            if response
+                .on_hover_text(format!("{}  ·  Alt+{}", page.title(), i + 1))
+                .clicked()
+            {
+                self.switch(ui.ctx(), page)
+            }
+        }
+        self.cache_summary(ui, rect(r.left(), r.bottom() - 94., r.width(), 94.));
     }
 }

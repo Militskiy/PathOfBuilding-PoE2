@@ -303,64 +303,105 @@ impl Assistant {
     }
     pub(super) fn cache_summary(&mut self, ui: &mut Ui, r: Rect) {
         let p = ui.painter();
-        let start = r.left() + 13.;
-        let y = r.top();
         let stamp = &self.market.stamp;
         let busy = self.market.busy(&self.league);
         let now = self.market.preview_at.unwrap_or_else(storage::now);
-        let age = stamp.observed.map(|t| now - t);
+        let age = stamp.observed.map(|t| now.saturating_sub(t));
         let stale = age.is_none_or(|t| !(0..=86400).contains(&t));
-        let color = if stale || stamp.partial { AMBER } else { TEAL };
-        p.rect_filled(r, 5, rgb(22, 26, 28));
-        stroke(p, r, 5, rgb(65, 61, 51));
-        label(p, pos2(start, y + 21.), "MARKET CACHE", strong(11.), MUTED);
-        p.circle_filled(pos2(r.right() - 17., y + 21.), 4., color);
+        let failed = stamp.last_error.is_some();
+        let color = if stale || stamp.partial || failed {
+            AMBER
+        } else {
+            TEAL
+        };
         let when = stamp
             .refreshed_local
             .as_deref()
             .unwrap_or("Never refreshed");
-        label(
-            p,
-            pos2(start, y + 48.),
-            when,
-            strong(if r.width() < 170. { 13. } else { 15. }),
-            if stale && age.is_some() { AMBER } else { TEXT },
-        );
-        let status = if busy {
-            "Refreshing…".to_owned()
-        } else if let Some(seconds) = age {
-            let word = if stale {
-                "Stale"
-            } else if stamp.partial {
-                "Partial"
-            } else {
-                "Current"
-            };
-            let age = if seconds >= 3600 {
-                format!("{}h", seconds / 3600)
-            } else {
-                storage::age(seconds)
-            };
-            format!("{word} · {age}")
-        } else if stamp.last_error.is_some() {
-            "Refresh failed".into()
-        } else {
-            "Local prices only".into()
+        let word = match age {
+            _ if busy => "Refreshing…",
+            None if failed => "Refresh failed",
+            None => "Local prices only",
+            Some(_) if stale => "Stale",
+            Some(_) if stamp.partial || failed => "Partial",
+            _ => "Current",
         };
-        label(p, pos2(start, y + 72.), status, body(13.), color);
-        if let Some(note) = &stamp.last_error {
-            ui.interact(
-                rect(start, y + 34., r.width() - 26., 53.),
-                ui.scope_id().with("market-hint"),
-                Sense::hover(),
+        let status = match age {
+            Some(seconds) if !busy => {
+                let elapsed = if (3600..3_600_000).contains(&seconds) {
+                    format!("{}h", seconds / 3600)
+                } else {
+                    storage::age(seconds)
+                };
+                format!("{word} · {elapsed}")
+            }
+            _ => word.to_owned(),
+        };
+        let compact = r.width() < 100.;
+        let y = r.top();
+        let start = r.left() + 13.;
+        let (summary, refresh, action) = if compact {
+            let x = r.center().x;
+            let short = match age {
+                _ if busy => "Loading",
+                None if failed => "Failed",
+                None => "Local",
+                _ => status.as_str(),
+            };
+            center(p, pos2(x, y + 8.), short, strong(11.5), color);
+            if let Some((date, time)) = stamp
+                .refreshed_local
+                .as_deref()
+                .and_then(|v| v.split_once(' '))
+            {
+                center(p, pos2(x, y + 24.), date, body(11.5), TEXT);
+                center(p, pos2(x, y + 39.), time, body(11.5), MUTED);
+            } else {
+                center(
+                    p,
+                    pos2(x, y + 29.),
+                    if failed { "No cache" } else { "Offline" },
+                    body(12.),
+                    MUTED,
+                );
+            }
+            (
+                rect(r.left() + 3., y, r.width() - 6., 48.),
+                rect(r.left() + 5., r.bottom() - 43., r.width() - 10., 34.),
+                "Refresh",
             )
-            .on_hover_text(note);
+        } else {
+            p.rect_filled(r, 5, rgb(22, 26, 28));
+            stroke(p, r, 5, rgb(65, 61, 51));
+            label(p, pos2(start, y + 21.), "MARKET CACHE", strong(11.), MUTED);
+            p.circle_filled(pos2(r.right() - 17., y + 21.), 4., color);
+            label(
+                p,
+                pos2(start, y + 48.),
+                when,
+                strong(if r.width() < 170. { 13. } else { 15. }),
+                if stale && age.is_some() { AMBER } else { TEXT },
+            );
+            label(p, pos2(start, y + 72.), &status, body(13.), color);
+            (
+                rect(start, y + 34., r.width() - 26., 53.),
+                rect(start, y + 97., r.width() - 26., 36.),
+                "Refresh market",
+            )
+        };
+        let mut hint = format!("Market cache · {status}\nLast refresh · {when}");
+        if let Some(note) = &stamp.last_error {
+            hint.push('\n');
+            hint.push_str(note);
         }
+        let info = ui.interact(summary, ui.scope_id().with("market-hint"), Sense::hover());
+        info.widget_info(|| WidgetInfo::labeled(Role::Label, true, &hint));
+        info.on_hover_text(hint);
         if button(
             ui,
-            rect(start, y + 97., r.width() - 26., 36.),
+            refresh,
             "cache-rail",
-            "Refresh market",
+            action,
             false,
             !self.league.is_empty() && !busy && !self.league.eq_ignore_ascii_case("demo"),
         ) {
@@ -455,7 +496,7 @@ impl Assistant {
                 self.set_format(self.format)
             }
         }
-        if ui.input(|i| i.modifiers.command && i.key_pressed(Key::F)) {
+        if !self.dialog_open() && ui.input(|i| i.modifiers.command && i.key_pressed(Key::F)) {
             response.request_focus();
         }
         if base {
@@ -527,53 +568,108 @@ impl Assistant {
     }
 
     pub(super) fn market_dialogs(&mut self, ctx: &Context) {
-        if ctx.input(|i| i.key_pressed(Key::Escape)) {
-            self.market.quote = None;
-            self.market.import_open = false
-        }
         if self.market.import_open {
             let mut import = false;
-            Window::new("Import local market data").fade_in(false).collapsible(false).default_width(470.).open(&mut self.market.import_open).show(ctx,|ui|{
-                ui.label("Use a dated market snapshot, unique price list or exchange overview for the selected league.");
-                ui.label(format!("League · {}",self.league));
-                ui.add(TextEdit::singleline(&mut self.market.path).desired_width(f32::INFINITY).hint_text("Path to a JSON snapshot"));
-                ui.label("A local import leaves your existing daily refresh setting unchanged.");
-                if let Some(Err(message))=&self.notice{ui.colored_label(BAD,message);}
-                import=ui.add_enabled(!self.busy&&!self.market.path.trim().is_empty(),Button::new("Import snapshot")).clicked();
-            });
-            if import {
-                self.market_task(ctx, Task::Import(self.market.path.clone()));
+            let close = modal(
+                ctx,
+                Id::unique("market-import"),
+                "Import local market data",
+                Some("Cancel"),
+                |ui| {
+                    ui.label("Use a dated market snapshot, unique price list or exchange overview for the selected league.");
+                    ui.label(RichText::new(format!("League · {}", self.league)).color(GOLD));
+                    let input = ui.add(
+                        TextEdit::singleline(&mut self.market.path)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("Path to a JSON snapshot"),
+                    );
+                    identify(&input, "Market snapshot path");
+                    ui.label(
+                        "A local import leaves your existing daily refresh setting unchanged.",
+                    );
+                    if let Some(Err(message)) = &self.notice {
+                        ui.colored_label(BAD, message);
+                    }
+                    import = ui
+                        .add_enabled(
+                            !self.busy && !self.market.path.trim().is_empty(),
+                            primary("Import snapshot"),
+                        )
+                        .clicked();
+                },
+            );
+            if close {
+                self.market.import_open = false;
+            } else if import {
+                self.market_task(
+                    ctx,
+                    Task::Import(self.market.path.trim().trim_matches('"').to_owned()),
+                );
             }
         }
         let Some(form) = self.market.quote.as_mut() else {
             return;
         };
-        let (mut open, mut save, mut reset) = (true, false, false);
-        Window::new("Two-sided quote").fade_in(false).anchor(Align2::CENTER_CENTER,Vec2::ZERO).collapsible(false).default_width(468.).open(&mut open).show(ctx,|ui|{
-            ui.label(RichText::new(format!("{} · {}",form.name,self.league)).font(serif(20.)).color(PAPER));
-            ui.label("Enter Ex per unit, or a ratio like 5/20 for five Ex per twenty units.");
-            ui.columns(2,|cols|{
-                cols[0].label("Buy · Ex paid");cols[0].text_edit_singleline(&mut form.buy);
-                cols[1].label("Sell · Ex received");cols[1].text_edit_singleline(&mut form.sell);
-            });
-            let valid=match exchange::Prices::parse(&form.buy,&form.sell) {
-                Ok(prices)=>{
-                    ui.colored_label(TEAL,format!("Midpoint · {} Ex per unit",price::display(prices.midpoint())));true
-                },
-                Err(e)=>{
-                    if form.buy.is_empty() || form.sell.is_empty() {ui.label("Enter two positive prices.");}
-                    else { ui.colored_label(AMBER,e.to_string()); }
-                    false
+        let (mut save, mut reset) = (false, false);
+        let close = modal(
+            ctx,
+            Id::unique("quote"),
+            "Two-sided quote",
+            Some("Cancel"),
+            |ui| {
+                ui.label(
+                    RichText::new(format!("{} · {}", form.name, self.league))
+                        .font(serif(20.))
+                        .color(PAPER),
+                );
+                ui.label("Enter Ex per unit, or a ratio like 5/20 for five Ex per twenty units.");
+                ui.columns(2, |cols| {
+                    cols[0].label("Buy · Ex paid");
+                    identify(
+                        &cols[0].text_edit_singleline(&mut form.buy),
+                        "Buy quote in Ex",
+                    );
+                    cols[1].label("Sell · Ex received");
+                    identify(
+                        &cols[1].text_edit_singleline(&mut form.sell),
+                        "Sell quote in Ex",
+                    );
+                });
+                let valid = match exchange::Prices::parse(&form.buy, &form.sell) {
+                    Ok(prices) => {
+                        ui.colored_label(
+                            TEAL,
+                            format!(
+                                "Midpoint · {} Ex per unit",
+                                price::display(prices.midpoint())
+                            ),
+                        );
+                        true
+                    }
+                    Err(e) => {
+                        if form.buy.is_empty() || form.sell.is_empty() {
+                            ui.label("Enter two positive prices.");
+                        } else {
+                            ui.colored_label(AMBER, e.to_string());
+                        }
+                        false
+                    }
+                };
+                ui.label("Overrides automatic prices in this league for 24 hours. Balances and spending plans stay unchanged.");
+                if let Some(Err(message)) = &self.notice {
+                    ui.colored_label(BAD, message);
                 }
-            };
-            ui.label("Overrides automatic prices in this league for 24 hours. Balances and spending plans stay unchanged.");
-            if let Some(Err(message))=&self.notice{ui.colored_label(BAD,message);}
-            ui.horizontal(|ui|{
-                save=ui.add_enabled(valid&&!self.busy,Button::new("Save midpoint")).clicked();
-                reset=ui.add_enabled(form.exists&&!self.busy,Button::new("Use automatic rate")).clicked();
-            });
-        });
-        if !open {
+                ui.horizontal_wrapped(|ui| {
+                    save = ui
+                        .add_enabled(valid && !self.busy, primary("Save midpoint"))
+                        .clicked();
+                    reset = ui
+                        .add_enabled(form.exists && !self.busy, Button::new("Use automatic rate"))
+                        .clicked();
+                });
+            },
+        );
+        if close {
             self.market.quote = None
         } else if save || reset {
             let task = Task::Quote(form.clone(), reset);

@@ -28,6 +28,48 @@ The rule set proves the minimum +80 Life and 34% total Fire Resistance for this 
 
 An [Omen of Dextral Exaltation](https://poe2db.tw/us/Exalted_Orb) restricts the side of an addition. A specific Fire Resistance suffix still needs proof that every legal result meets the target. For a normal level 73 Greatsword, display its native melee strike range implicit without counting it as a prefix or promising a damage roll. For a rare item, start from all of its occupied groups and skip Magic-only recipes.
 
+## Greatsword worked example
+
+Start with a normal Greatsword. Preserve its 25% melee strike range implicit. The original item-level 73 example can roll one of these six ordinary T1 affixes. A new item-level 82 or higher example can roll all six. Its character requirement is a separate value. Use the [two-handed sword modifier table](https://poe2db.tw/us/Two_Hand_Swords) and the pinned RePoE pool for this exercise.
+
+| Slot | Required T1 | Effect | Minimum item level |
+| --- | --- | --- | ---: |
+| Prefix | Merciless | 170–179% increased Physical Damage | 82 |
+| Prefix | Dictator's | 75–79% increased Physical Damage and +175–200 Accuracy Rating | 81 |
+| Prefix | Flaring | Adds 34–51 to 58–86 Physical Damage | 75 |
+| Suffix | of Celebration | 26–28% increased Attack Speed | 77 |
+| Suffix | of War | +5 to Level of all Melee Skills | 81 |
+| Suffix | of Unmaking | 57–66% increased Critical Hit Chance | 73 |
+
+These are six distinct modifier groups. The hybrid contributes two lines from one prefix. Require a T1 roll in every group. No perfect numeric value is assumed. The low and high endpoint items measured in PoB2 0.28.0 at zero quality without runes have 789.39 and 935.04 local physical DPS, respectively. These are weapon stats.
+
+### The order and its failure paths
+
+1. **Check the base.** Stop if ilvl is under 82. On an eligible new normal example, try a Perfect Orb of Transmutation. Accept any requested T1 physical prefix. Only an opening miss allows a fresh base. Count every replacement. Keep the failed item separate.
+2. **Add a suffix.** Use a Perfect Orb of Augmentation on the accepted one-prefix Magic sword. Accept any requested T1 suffix. On a miss, the only suffix can be removed with [Omen of Dextral Annulment](https://poe2db.tw/us/Omen_of_Dextral_Annulment) and an Orb of Annulment. Check the selection before use. Repeat on the same sword. A plain Annulment risks the prefix.
+3. **Go Rare.** Use a Perfect Regal Orb on the two keepers. Check either side for a missing T1. On a miss, apply the recovery rule below. A Rare sword stays on the Rare path.
+4. **Fill the next two slots.** Prioritize prefixes with [Sinistral Exaltation](https://poe2db.tw/us/Exalted_Orb) while both sides are open. Once prefixes are full, skip that Omen. Start with Perfect Exalted Orbs in this rehearsal and compare cheaper grades per step. At four or more keepers, an optional [Fracturing Orb](https://poe2db.tw/us/Fractured_Modifiers) can lock a random eligible line if every current value is acceptable. Never select which affix was locked until the result is known.
+5. **Recover each Rare miss before adding another line.** If the miss is the only removable affix on its side, use the matching Annulment Omen and an Annulment Orb. Otherwise, when it alone has the lowest eligible modifier level, use [Whittling](https://www.poe2wiki.net/wiki/Omen_of_Whittling) and a Chaos Orb. Re-evaluate the replacement on either open side. If only a side-specific minimum isolates it, the Whittling and Erasure combination is simulator evidence only. Require a unique in-game highlight of the unwanted modifier. Never resolve a tie by guessing.
+6. **If removal is unsafe, pause.** The expensive optional fallback is a [Hinekora's Lock](https://poe2db.tw/us/Stackable_Currency) preview of an ordinary Annulment. Apply only if it removes exactly the unwanted line. On a bad preview stop, or accept a verified Divine reroll of values within the same tiers before paying for another preview. Lock previews and permanent fractures behave differently. A [tier-upgrading Forgemark](https://poe2db.tw/us/Upgrading_Forgemarks) cannot be used above item level 35. A normal [Forgemark](https://poe2db.tw/us/Forgemarks) can permanently lock an unwanted reroll.
+7. **Finish the last slot.** From five ordinary keepers and one open slot, the default route uses a Preserved Jawbone, then the Well of Souls. Take the exact missing T1 if offered. Otherwise use Abyssal Echoes once if available, or clear only the marked [Desecrated modifier](https://poe2db.tw/us/Desecrated_Modifiers) with Omen of Light and an Orb of Annulment, then retry. Stop on missing or ambiguous marking. Never desecrate a full item in this route. The separate Exalted Orb preset models an ordinary-pool addition for comparison.
+8. **Verify all six tier identities.** No step after accepting the opening prefix restarts the item. These instructions guarantee the completion check. Random rolls can still miss indefinitely. Stop when the budget is exhausted or the live item differs from the model.
+
+### Odds for a particular action
+
+Compute a distribution for the current item, currency and active Omen. Drop occupied groups and closed sides. Apply the [minimum modifier level](https://poe2db.tw/us/Minimum_Modifier_Level) for the chosen [currency grade](https://poe2db.tw/us/Stackable_Currency). Keep the best accessible tier when a floor would exclude a whole family. Sum eligible mass within a family for **any tier**, divide the one tier's mass by the full pool for **that stat and tier**, and divide by the family mass for **that tier given the stat**. Show a separate even-side-first sensitivity estimate if both sides are open.
+
+For the ilvl 82 example with all three target prefixes, +5 melee skills and T1 crit chance, only a suffix is free. The first model has 81 eligible tiers for a plain Exalt. Attack speed contributes 5,300 of 59,675 relative units and its T1 contributes 100. The table shows two estimates in the same order for each grade.
+
+| One use | Any attack speed | T1 attack speed per use | T1 given speed | Example ex cost |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary Exalted Orb | 8.88% / 8.07% | 0.168% / 0.152% | 1.89% | 1 |
+| Greater Exalted Orb | 4.24% / 3.86% | 0.326% / 0.297% | 7.69% | 5.9646 |
+| Perfect Exalted Orb | 1.35% / 1.23% | 0.451% / 0.409% | 33.33% | 536.5898 |
+
+The primary model uses [community estimates from Craft of Exile 2 via ExilePact2](https://github.com/S-Borkowski/ExilePact2/blob/main/apps/crafting-helper/data/weight-overrides.json), data patch 1.0.1.1, read 24 December 2026. Seven of the 161 sword tiers may use default values. The sensitivity case uses [POE2_HTC inferences from related weapon classes](https://github.com/Dboire9/POE2_HTC/blob/main/docs/refresh-1.0.0-inferred-weights.md). The tables differ on 37 tiers. This comparison measures model dependence. Neither source establishes official probabilities. Never treat eligibility flags as weights. Recheck the [interaction evidence](https://github.com/S-Borkowski/ExilePact2/blob/main/docs/crafting-helper/crafting-mechanics.md) against the active patch.
+
+Use the Conquerors of Wraeclast snapshot from 25 December 2026 at 16:00 UTC, 335.80616 ex per div, for reproducibility. The optional 10,000-path rehearsal includes up to 250 paid actions per path. It pauses at a Lock or an unverified combined removal. The six-slot simulation explicitly uses an Exalted Orb for the last addition because reveal probabilities are unknown. Report mean, median and 90th percentile of **spend through stopping**, including unsuccessful paths. Keep extra bases unpriced until a price is supplied. No forecast implies that repeated Exalts can be applied to a full item.
+
 ## Input and rules
 
 Accept a versioned assistant item JSON and add named adapters for verified export formats. Show an example next to the paste box. Validate size, nesting, keys, IDs, numeric ranges and state consistency. Treat names and text as inert data. Drop account and unrelated inventory fields. Invalidate the previous result on any edit. Stop for unresolved identification, ambiguous line grouping, missing item level or unsupported special states. Never silently assign a clean base to an incomplete export.

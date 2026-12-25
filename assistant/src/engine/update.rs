@@ -34,14 +34,40 @@ pub struct Switch {
     pub switch_ms: f64,
 }
 
-impl Installation {
-    pub fn new(home: &Path) -> Result<Self> {
+/// Bytes and identity stay together from authentication through staging.
+/// Only the worker opens the resulting file again, in a fresh process.
+pub(crate) struct VerifiedPack {
+    bytes: Vec<u8>,
+    pub revision: Revision,
+    pub hash: String,
+}
+impl VerifiedPack {
+    pub fn from_bytes(bytes: Vec<u8>) -> Result<Self> {
+        let checked = pack::verify(&bytes, &pack::trust_anchor()?)?;
         Ok(Self {
-            baseline: std::env::current_exe()?.with_file_name("baseline.pack"),
-            directory: home.join("engines"),
+            bytes,
+            revision: checked.revision,
+            hash: checked.digest,
         })
     }
-    fn lock(&self) -> Result<File> {
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+impl Installation {
+    pub fn new(home: &Path) -> Result<Self> {
+        Ok(Self::at(home, &std::env::current_exe()?))
+    }
+    pub(crate) fn at(home: &Path, exe: &Path) -> Self {
+        let directory = home.join("engines");
+        // Upgrading the host acquires a fresh baseline without changing the prior pair.
+        let slot = crate::release::managed_slot(exe);
+        Self {
+            baseline: exe.with_file_name("baseline.pack"),
+            directory: slot.map_or_else(|| directory.clone(), |id| directory.join(id)),
+        }
+    }
+    pub(crate) fn lock(&self) -> Result<File> {
         fs::create_dir_all(&self.directory)?;
         let file = File::options()
             .create(true)
@@ -67,11 +93,12 @@ impl Installation {
         let selected: Selection = serde_json::from_slice(&read_bounded(&path, 512)?)?;
         self.resolve(&selected.active)?;
         if let Some(old) = &selected.previous {
+            ensure!(old != &selected.active, "Duplicate engine selection");
             self.resolve(old)?;
         }
         Ok(selected)
     }
-    fn resolve(&self, id: &str) -> Result<PathBuf> {
+    pub(crate) fn resolve(&self, id: &str) -> Result<PathBuf> {
         if id == "baseline" {
             return Ok(self.baseline.clone());
         }
@@ -81,7 +108,7 @@ impl Installation {
     pub fn open(&self) -> Result<Worker> {
         self.open_id(&self.selection()?.active)
     }
-    fn open_id(&self, id: &str) -> Result<Worker> {
+    pub(super) fn open_id(&self, id: &str) -> Result<Worker> {
         let worker = Worker::spawn(&self.resolve(id)?)?;
         ensure!(
             id == "baseline" || worker.info.digest == id,
@@ -89,21 +116,47 @@ impl Installation {
         );
         Ok(worker)
     }
+    /// Hold the selection through a snapshot save. The worker already verified
+    /// the signature. Match the exact bytes that produced the displayed results.
+    pub(crate) fn pin_for_save(&self, expected: &str) -> Result<File> {
+        let guard = self.lock()?;
+        let id = self.selection()?.active;
+        ensure!(
+            (id == "baseline" || id == expected)
+                && digest(read_bounded(&self.resolve(&id)?, MAX_PACK)?) == expected,
+            "The calculator changed. Refresh the character preview before saving."
+        );
+        Ok(guard)
+    }
     pub fn inspect(path: &Path) -> Result<(String, Revision)> {
         let checked = pack::verify(&read_bounded(path, MAX_PACK)?, &pack::trust_anchor()?)?;
+        crate::release::check_bundle(path, &checked)?;
         Ok((checked.digest, checked.revision))
     }
     pub fn install(&self, candidate: &Path, expected: Option<&str>) -> Result<Switch> {
-        let _lock = self.lock()?;
         let start = Instant::now();
-        let selection = self.selection()?;
         let bytes = read_bounded(candidate, MAX_PACK)?;
-        let id = digest(&bytes);
         ensure!(
-            expected.is_none_or(|pin| pin == id),
+            expected.is_none_or(|pin| pin == digest(&bytes)),
             "Update changed since preview"
         );
-        pack::verify(&bytes, &pack::trust_anchor()?)?;
+        self.install_checked(VerifiedPack::from_bytes(bytes)?, None, start)
+    }
+    pub(crate) fn install_checked(
+        &self,
+        checked: VerifiedPack,
+        prior: Option<&Selection>,
+        start: Instant,
+    ) -> Result<Switch> {
+        let _lock = self.lock()?;
+        let selection = self.selection()?;
+        ensure!(
+            prior.is_none_or(|old| &selection == old),
+            "Engine changed. Check for updates again."
+        );
+        let VerifiedPack {
+            bytes, hash: id, ..
+        } = checked;
         let destination = self.resolve(&id)?;
         if !destination.try_exists()? || digest(read_bounded(&destination, MAX_PACK)?) != id {
             atomic_write(&destination, &bytes)?;
@@ -111,12 +164,21 @@ impl Installation {
         self.activate(selection, id, millis(start))
     }
     pub fn rollback(&self) -> Result<Switch> {
+        self.rollback_checked(None)
+    }
+    pub(crate) fn rollback_checked(&self, expected: Option<&str>) -> Result<Switch> {
         let _lock = self.lock()?;
         let selected = self.selection()?;
         let id = selected
             .previous
             .clone()
             .context("No previous engine available")?;
+        if let Some(expected) = expected {
+            ensure!(
+                Self::inspect(&self.resolve(&id)?)?.0 == expected,
+                "The previous calculator has changed. Check Recovery again."
+            );
+        }
         self.activate(selected, id, 0.)
     }
     pub fn recover_baseline(&self) -> Result<Switch> {
@@ -126,6 +188,16 @@ impl Installation {
             previous: None,
         });
         self.activate(selected, "baseline".into(), 0.)
+    }
+    /// Called only after probing this specific target host's authenticated
+    /// baseline, while holding the target's calculator lock.
+    pub(crate) fn repair_selector(&self) -> Result<()> {
+        let selected = Selection {
+            active: "baseline".into(),
+            previous: None,
+        };
+        atomic_write(&self.selection_path(), &serde_json::to_vec(&selected)?)
+            .context("Cannot restore calculator selection")
     }
     fn activate(&self, old: Selection, id: String, stage_ms: f64) -> Result<Switch> {
         let start = Instant::now();

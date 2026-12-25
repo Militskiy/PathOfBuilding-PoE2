@@ -121,13 +121,7 @@ pub fn decode(text: &str) -> Result<String> {
     Ok(decoded)
 }
 fn save(home: &Path, p: &Preview, account: Option<&Account>, now: i64) -> Result<String> {
-    let saved = snapshots::commit(
-        &mut storage::open(home, true)?,
-        p,
-        account,
-        &Selection::default().ticket(),
-        now,
-    )?;
+    let saved = snapshots::save_current(home, p, account, &Selection::default().ticket(), now)?;
     json_text(
         &json!({"status":if saved.duplicate{"unchanged"}else{"updated"},"character":saved.snapshot.summary()?,"totals":saved.snapshot.body.totals}),
     )

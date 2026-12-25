@@ -119,15 +119,17 @@ impl Comparison {
             summary: format!("{} · revision {} · {mode}", self.name, self.revision),
             notes: self.batch.warnings.clone(),
             columns: vec![
-                Column::text("Item", 160.),
-                Column::text("Replace", 94.),
-                Column::text("Result", 126.),
-                Column::number("Move %", 76.),
-                Column::number("DPS", 89.),
-                Column::number("Life", 75.),
-                Column::number("ES", 70.),
-                Column::number("Grade", 70.),
-                Column::number("Value", 87.),
+                Column::text("Item", 160.).narrow(119.),
+                Column::text("Replace", 94.).narrow(70.),
+                Column::text("Result", 126.).narrow(87.),
+                Column::number("Move %", 76.)
+                    .narrow(54.)
+                    .abbreviate(60., "MOVE"),
+                Column::number("DPS", 89.).narrow(51.),
+                Column::number("Life", 75.).narrow(50.),
+                Column::number("ES", 70.).narrow(43.),
+                Column::number("Grade", 70.).narrow(55.),
+                Column::number("Value", 87.).narrow(65.),
             ],
             ..Table::default()
         };
