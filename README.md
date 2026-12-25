@@ -1,15 +1,29 @@
-# Path of Building 2 Community
-## Welcome to Path of Building 2, an offline build planner for Path of Exile 2!
+# PoE2 Assistant
+
+PoE2 Assistant is an independent fork of [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). We're redesigning the Windows interface around two questions players ask when loot drops.
+
+- **What should I keep or sell?** Quick Loot shows estimated values for your league and links to Instant Buyout searches.
+- **Is it an upgrade?** Upgrade Check uses PoB2's calculations to compare a drop with your equipped gear and show the effects on damage and defenses.
+
+The redesign is in development. The Rust interface is currently maintained separately and isn't included in this repository yet. PoB2 Desktop handles sign-in and character downloads.
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
+---
+
+## Path of Building 2 Community
+
+The screenshots, features and downloads below describe the original [community project](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).
 
 <p float="middle">
   <img alt="Tree tab" src="https://github.com/user-attachments/assets/225bf25f-1ac4-4639-b280-565a24d2a2fc" width="48%" />
   <img alt="Items tab" src="https://github.com/user-attachments/assets/de8e6dc0-1e1a-46c5-b8a4-18877e67d48d" width="48%" />
 </p>
 
-## Download
+### Download PoB2 Community
 Head over to the [Releases](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases) page to download the install wizard or portable zip.
 
-## Features
+### Features
 * Comprehensive offence + defence calculations:
   * Calculate your skill DPS, damage over time, life/mana/ES totals and much more!
   * Can factor in auras, buffs, charges, curses, monster resistances and more, to estimate your effective DPS
@@ -50,13 +64,13 @@ Head over to the [Releases](https://github.com/PathOfBuildingCommunity/PathOfBui
   * Share builds with other users by generating a share code
   * Automatic updating; most updates will only take a couple of seconds to apply
 
-## Changelog
+### Changelog
 You can find the full version history [here](CHANGELOG.md).
 
-## Contribute
+### Contribute
 You can find instructions on how to contribute code and bug reports [here](CONTRIBUTING.md).
 
-## Licence
+### Licence
 [MIT](https://opensource.org/licenses/MIT)
 
 For 3rd-party licences, see [LICENSE](LICENSE.md).
