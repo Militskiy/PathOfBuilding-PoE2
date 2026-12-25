@@ -53,6 +53,12 @@ pub fn fingerprint(raw: &str) -> String {
 }
 pub fn currency(name: &str) -> Result<String> {
     let name = name.trim().replace('’', "'").to_ascii_lowercase();
+    match name.as_str() {
+        "divine" | "divine-orb" => return Ok("div".into()),
+        "exalted" | "exalted-orb" => return Ok("ex".into()),
+        "chaos-orb" => return Ok("chaos".into()),
+        _ => {}
+    }
     for (title, code) in &DATA.currencies {
         if title.eq_ignore_ascii_case(&name) {
             return Ok(code.clone());

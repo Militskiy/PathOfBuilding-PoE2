@@ -36,9 +36,18 @@ fn main() -> Result<()> {
         println!("{value}");
     } else {
         use clap::Parser;
-        let output = pob2_optimizer::cli::Cli::parse().execute()?;
+        let mut after = None;
+        let output = pob2_optimizer::cli::Cli::parse().dispatch(&mut after)?;
         if !output.is_empty() {
-            println!("{output}")
+            use std::io::Write;
+            let mut out = std::io::stdout().lock();
+            writeln!(out, "{output}")?;
+            out.flush()?;
+        }
+        if let Some(refresh) = after
+            && refresh.launch().is_err()
+        {
+            eprintln!("Market refresh could not start. Retry from Market Cache.");
         }
     };
     Ok(())

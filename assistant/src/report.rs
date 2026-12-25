@@ -86,16 +86,20 @@ pub struct Row {
     pub ex_value: Option<f64>,
     pub original: Vec<crate::price::Band>,
     pub rank: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub market: Option<Box<crate::market::browse::Record>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub market_status: Option<String>,
     pub extra_filter: String,
 }
 impl Row {
     pub fn matches(&self, lower: &str) -> bool {
-        lower.is_empty()
-            || self
-                .cells
+        lower.split_whitespace().all(|term| {
+            self.cells
                 .iter()
-                .any(|c| c.text.to_lowercase().contains(lower))
-            || self.extra_filter.to_lowercase().contains(lower)
+                .any(|c| c.text.to_lowercase().contains(term))
+                || self.extra_filter.to_lowercase().contains(term)
+        })
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -395,6 +399,14 @@ fn columns(history: bool) -> Vec<Column> {
     cols
 }
 impl Table {
+    pub fn retain_observations(&mut self) {
+        let keys = self
+            .rows
+            .iter()
+            .filter_map(|row| row.search.as_ref().map(|s| &s.key))
+            .collect::<std::collections::BTreeSet<_>>();
+        self.observations.retain(|a| keys.contains(&a.key));
+    }
     pub fn quick(run: &loot::Run, can_save: bool) -> Self {
         let mut notes = vec![];
         if let Some(top) = &run.standout {

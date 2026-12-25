@@ -277,10 +277,10 @@ pub fn pill_color(value: &str) -> Color32 {
             TEAL
         }
         "review" | "requirements" | "slower" | "loses cap" | "review loss" | "hold" | "stale"
-        | "check minimums" => AMBER,
+        | "check minimums" | "expired" | "older asks" | "broader" => AMBER,
         "unavailable" | "disenchant" => rgb(193, 162, 236),
         "sell" | "unique" | "ask" | "buy/sell mid" => GOLD,
-        "trade avg" | "via div" | "via chaos" => TEAL,
+        "trade avg" | "via div" | "via chaos" | "midpoint" | "asks" => TEAL,
         "estimate" | "rare" => BLUE,
         _ => MUTED,
     }

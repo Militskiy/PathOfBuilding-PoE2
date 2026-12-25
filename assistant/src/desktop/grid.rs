@@ -113,7 +113,11 @@ impl Assistant {
             rect(x, y + 48., edge - x, 26.),
             summary,
             body(13.5),
-            MUTED,
+            if self.page == Page::Cache && self.market.stamp.stale {
+                AMBER
+            } else {
+                MUTED
+            },
         );
         if self.format != Format::Table {
             let area = rect(x, y + 82., edge - x, (r.height() - 99.).max(40.));
@@ -132,19 +136,43 @@ impl Assistant {
             });
             return;
         }
-        let mut q = self.selection.query.clone();
-        let response = panels::text_input(ui, filter, "filter", &mut q, "Filter results");
-        if response.changed() {
-            self.order = None;
-            self.selection.filter(q)
-        }
-        if ui.input(|i| i.modifiers.command && i.key_pressed(Key::F)) {
-            response.request_focus();
+        if !self.page.market_search() {
+            let mut q = self.selection.query.clone();
+            let response = panels::text_input(ui, filter, "filter", &mut q, "Filter results");
+            if response.changed() {
+                self.order = None;
+                self.selection.filter(q)
+            }
+            if ui.input(|i| i.modifiers.command && i.key_pressed(Key::F)) {
+                response.request_focus();
+            }
         }
         let order = self
             .order
             .get_or_insert_with(|| self.selection.order(&self.table));
         let total = order.len();
+        if self.page.market_search() {
+            let rank = if total == 1 {
+                self.table.rows[order[0]].rank
+            } else {
+                None
+            };
+            let text = if let Some(rank) = rank {
+                format!(
+                    "Price rank #{rank} of {}",
+                    self.table.rows.iter().filter(|r| r.rank.is_some()).count()
+                )
+            } else {
+                format!("{total} matches in the index")
+            };
+            right(
+                &p,
+                pos2(filter.right(), filter.center().y),
+                text,
+                body(13.),
+                TEAL,
+            );
+        }
         let bottom = r.bottom() - 42.;
         let has_notes =
             !self.table.notes.is_empty() || self.table.rows.iter().any(|r| !r.warnings.is_empty());
@@ -208,13 +236,22 @@ impl Assistant {
             pos2(r.right() - 1., bottom),
             LINE,
         );
-        let status = format!(
-            "{} of {} rows   ·   {} selected   ·   {} ms",
-            total,
-            self.table.rows.len(),
-            self.selection.ids.len(),
-            self.elapsed.as_millis()
-        );
+        let status = if self.page.is_market() {
+            format!(
+                "{} of {} rows   ·   {} ms",
+                total,
+                self.table.rows.len(),
+                self.elapsed.as_millis()
+            )
+        } else {
+            format!(
+                "{} of {} rows   ·   {} selected   ·   {} ms",
+                total,
+                self.table.rows.len(),
+                self.selection.ids.len(),
+                self.elapsed.as_millis()
+            )
+        };
         label(&p, pos2(x, bottom + 21.), status, body(12.5), MUTED);
         if pages > 1 {
             let mid = r.center().x;
@@ -261,7 +298,8 @@ impl Assistant {
             && self.table.can_save
             && self.table.rows.iter().any(|r| r.search.is_some());
         let left_pad = if check { 43. } else { 16. };
-        let end = if asks { 76. } else { 12. };
+        let quotes = self.page == Page::Exchange;
+        let end = if asks || quotes { 76. } else { 12. };
         let defined: f32 = self.table.columns.iter().map(|c| c.width).sum();
         let scale = ((area.width() - left_pad - end) / defined.max(1.)).max(0.75);
         let w = area.width().max(defined * scale + left_pad + end);
@@ -341,11 +379,11 @@ impl Assistant {
                     }
                     x += column.width * scale;
                 }
-                if asks {
+                if asks || quotes {
                     label(
                         &p,
                         pos2(header.right() - 68., header.center().y),
-                        "ASKS",
+                        if quotes { "QUOTES" } else { "ASKS" },
                         strong(11.),
                         MUTED,
                     )
@@ -403,7 +441,11 @@ impl Assistant {
                         } else {
                             body(13.5)
                         };
-                        let color = if focus {
+                        let color = if focus
+                            || self.page.is_market()
+                                && self.table.default_sort.is_some_and(|(index, _)| index == j)
+                                && c.value.is_some()
+                        {
                             GOLD
                         } else if c.badge {
                             pill_color(&c.text)
@@ -414,7 +456,13 @@ impl Assistant {
                         } else {
                             TEXT
                         };
-                        let text = if c.url.is_some() {
+                        let text = if j == 0
+                            && self.page == Page::Uniques
+                            && self.order.as_ref().is_some_and(|v| v.len() > 1)
+                            && let Some(rank) = row.rank
+                        {
+                            format!("#{rank}  {}", c.text)
+                        } else if c.url.is_some() && cell.width() >= 55. {
                             format!("{} ↗", c.text)
                         } else {
                             c.text.clone()
@@ -458,6 +506,24 @@ impl Assistant {
                             response.on_hover_text(format!("{}\n{}", c.text, c.hint).trim());
                         }
                         x += column.width * scale;
+                    }
+                    if quotes && row.id != "ex" {
+                        let quote = market::Quote::from(row);
+                        let text = if quote.as_ref().is_some_and(|q| q.exists) {
+                            "Edit"
+                        } else {
+                            "Add"
+                        };
+                        if button(
+                            ui,
+                            rect(zone.right() - 71., zone.center().y - 14., 58., 28.),
+                            &format!("quote-{}", row.id),
+                            text,
+                            false,
+                            !self.busy,
+                        ) {
+                            self.market.quote = quote;
+                        }
                     }
                     if asks
                         && row.search.is_some()

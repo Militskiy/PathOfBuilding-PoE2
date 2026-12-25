@@ -1,6 +1,7 @@
 //! Windows front end. All I/O is dispatched away from egui's paint pass.
 mod dialogs;
 mod grid;
+mod market;
 mod panels;
 #[cfg(test)]
 mod render;
@@ -43,6 +44,15 @@ impl Page {
         Self::Exchange,
         Self::Cache,
     ];
+    fn is_market(self) -> bool {
+        matches!(
+            self,
+            Self::Uniques | Self::Bases | Self::Exchange | Self::Cache
+        )
+    }
+    fn market_search(self) -> bool {
+        matches!(self, Self::Uniques | Self::Bases | Self::Exchange)
+    }
     pub fn title(self) -> &'static str {
         match self {
             Self::Quick => "Quick Loot",
@@ -86,6 +96,7 @@ enum Save {
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 enum Prices {
     #[default]
+    Daily,
     Local,
     Disabled,
     Prepare,
@@ -155,7 +166,8 @@ enum Reply {
     Startup(Vec<String>),
     Upgrade(Box<upgrade::Answer>),
     Table(Table),
-    Quick(Table, Arc<(loot::Run, Options)>),
+    Quick(Table, Arc<(loot::Run, Options)>, bool),
+    Market(Box<market::Loaded>),
     Message(String),
     Compared(Box<history::Comparison>),
     Recorded,
@@ -238,11 +250,15 @@ struct Assistant {
     elapsed: Duration,
     upgrade_ids: Vec<i64>,
     upgrade: upgrade::Form,
+    market: market::Market,
+    market_sender: Sender<market::Message>,
+    market_receiver: Receiver<market::Message>,
     engine_dialog: bool,
 }
 impl Assistant {
     fn empty(ctx: &Context, home: PathBuf) -> Self {
         let (sender, receiver) = mpsc::channel();
+        let (market_sender, market_receiver) = mpsc::channel();
         Self {
             home,
             banner: theme::setup(ctx),
@@ -270,6 +286,9 @@ impl Assistant {
             elapsed: Duration::ZERO,
             upgrade_ids: vec![],
             upgrade: upgrade::Form::default(),
+            market: Default::default(),
+            market_sender,
+            market_receiver,
             engine_dialog: false,
         }
     }
@@ -323,16 +342,21 @@ impl Assistant {
             self.notice = Some(Err(e.to_string()));
             return;
         }
+        self.change_market(ctx, league);
+        self.upgrade.reset_league();
+        self.new_league.clear();
+        self.choose = false;
+        self.switch(ctx, self.page);
+    }
+    fn change_market(&mut self, ctx: &Context, league: String) {
+        self.market.clear();
         self.league = league;
+        self.inspect_market(ctx);
         if !self.leagues.contains(&self.league) {
             self.leagues.push(self.league.clone())
         }
         self.upgrade_ids.clear();
-        self.upgrade.reset_league();
         self.form.owner.clear();
-        self.new_league.clear();
-        self.choose = false;
-        self.switch(ctx, self.page);
     }
     fn switch(&mut self, ctx: &Context, page: Page) {
         self.upgrade.leave();
@@ -349,6 +373,9 @@ impl Assistant {
         self.row = None;
         self.sample = None;
         self.comparison = None;
+        self.market.quote = None;
+        self.market.import_open = false;
+        self.market.reload = false;
         self.selection = Selection::default();
         self.order = None;
         self.table = Table::default();
@@ -359,6 +386,23 @@ impl Assistant {
         let page = self.page;
         let owner = self.form.owner.clone();
         match page {
+            Page::Quick
+                if self
+                    .market
+                    .saved
+                    .as_ref()
+                    .is_some_and(|b| b.0.league == self.league) =>
+            {
+                self.batch = self.market.saved.clone();
+                if let Some(batch) = &self.batch
+                    && !self.market.repriceable()
+                {
+                    // A mixed report includes transient stacks, so retain its original snapshot.
+                    self.table = Table::quick(&batch.0, true);
+                } else {
+                    self.reprice(ctx);
+                }
+            }
             Page::Quick => self.load_drops(
                 ctx,
                 Options {
@@ -374,16 +418,17 @@ impl Assistant {
                 let h = history::list(&storage::open(&home, false)?, &name, &owner, "", u32::MAX)?;
                 Ok(Reply::Table(Table::history(&h, storage::now())))
             }),
-            _ => {}
+            _ => self.load_market(ctx),
         }
     }
     fn load_drops(&mut self, ctx: &Context, opt: Options, source: Source) {
         self.job(ctx, move |home| {
-            let result = loot::run(&home, &opt, source, &mut WindowsHistory, storage::now())?;
-            Ok(Self::quick_reply(result, opt))
+            let mut result = loot::run(&home, &opt, source, &mut WindowsHistory, storage::now())?;
+            let due = crate::market::cache::Daily::schedule(&home, &opt, &mut result).is_some();
+            Ok(Self::quick_reply(result, opt, due))
         })
     }
-    fn quick_reply(result: loot::Run, opt: Options) -> Reply {
+    fn quick_reply(result: loot::Run, opt: Options, due: bool) -> Reply {
         let mut view = Table::quick(&result, opt.writes() && !opt.no_prices);
         if result.source == "loot-history" {
             view.title = "Recent drops".into();
@@ -399,19 +444,21 @@ impl Assistant {
                 ]
             }
         }
-        Reply::Quick(view, Arc::new((result, opt)))
+        Reply::Quick(view, Arc::new((result, opt)), due)
     }
     fn reprice(&mut self, ctx: &Context) {
         if let Some(batch) = self.batch.clone()
+            && batch.0.league == self.league
             && batch.0.prices
         {
             self.job(ctx, move |home| {
                 let result = loot::reprice(&home, &batch.0, &batch.1, storage::now())?;
-                Ok(Self::quick_reply(result, batch.1.clone()))
+                Ok(Self::quick_reply(result, batch.1.clone(), false))
             });
         }
     }
     fn pump(&mut self, ctx: &Context) {
+        self.poll_market(ctx);
         while let Ok(msg) = self.receiver.try_recv() {
             if msg.epoch != self.epoch {
                 continue;
@@ -426,7 +473,31 @@ impl Assistant {
                         self.set_league(ctx, first)
                     }
                 }
-                Ok(Reply::Quick(t, batch)) => {
+                Ok(Reply::Market(loaded)) => {
+                    let (table, message) = self.market.accept(*loaded);
+                    self.selection.retain(&table);
+                    self.order = None;
+                    self.table = table;
+                    self.set_format(self.format);
+                    if let Some(message) = message {
+                        self.notice = Some(Ok(message))
+                    }
+                }
+                Ok(Reply::Quick(t, batch, due)) => {
+                    self.market.saved = (batch.0.prices
+                        && batch.1.writes()
+                        && !batch.0.table.is_empty()
+                        && batch.0.league == self.league
+                        && batch
+                            .0
+                            .table
+                            .iter()
+                            .all(|d| d.loot_id.is_some() || d.rarity == "Currency"))
+                    .then(|| batch.clone());
+                    self.market.daily = due;
+                    if due {
+                        ctx.request_repaint();
+                    }
                     self.batch = Some(batch);
                     self.order = None;
                     self.selection.retain(&t);
@@ -447,7 +518,11 @@ impl Assistant {
                 Ok(Reply::Recorded) => {
                     self.sample = None;
                     self.row = None;
-                    self.reprice(ctx);
+                    if self.page.is_market() {
+                        self.load_market(ctx)
+                    } else {
+                        self.reprice(ctx)
+                    };
                     self.notice = Some(Ok("Reviewed asks saved. Balances unchanged.".into()));
                 }
                 Err(message) => self.notice = Some(Err(message)),
@@ -459,10 +534,24 @@ impl Assistant {
     }
     fn set_format(&mut self, fmt: Format) {
         self.format = fmt;
-        self.rendered = match fmt {
-            Format::Table => String::new(),
-            Format::Markdown => self.table.markdown(),
-            Format::Json => serde_json::to_string_pretty(&self.table).unwrap_or_default(),
+        self.rendered.clear();
+        if fmt == Format::Table {
+            return;
+        }
+        let mut view = self.table.clone();
+        let order = self.selection.order(&self.table);
+        let mut rows = std::mem::take(&mut view.rows);
+        view.rows = order
+            .into_iter()
+            .map(|i| std::mem::take(&mut rows[i]))
+            .collect();
+        if !self.selection.query.is_empty() {
+            view.retain_observations();
+        }
+        self.rendered = if fmt == Format::Markdown {
+            view.markdown()
+        } else {
+            serde_json::to_string_pretty(&view).unwrap_or_default()
         };
     }
     fn selected(&self) -> Vec<i64> {
@@ -507,6 +596,7 @@ impl Assistant {
         self.panels(ui);
         self.dialogs(ui.ctx());
         self.character_dialog(ui.ctx());
+        self.market_dialogs(ui.ctx());
     }
 }
 impl eframe::App for Assistant {

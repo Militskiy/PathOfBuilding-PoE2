@@ -11,6 +11,7 @@ See the [implementation log](PROGRESS.md), [capability inventory](PARITY.md) and
 - [Features and parity](FEATURES.md) defines the visible UI, the behavior to carry over and the commands that stay outside navigation.
 - [Engine and updates](ENGINE.md) covers Rust, LuaJIT, upstream changes, compatibility, benchmarks and rollback.
 - [GGG integration](GGG.md) covers sign-in, character selection, sync, exchange data and what each source can prove.
+- [Market setup](MARKET.md) explains offline samples, coverage, public sources and the optional economy relay.
 - [Verification](VERIFICATION.md) defines the fixtures, data migration, performance checks and Windows release tests.
 
 ## Structure

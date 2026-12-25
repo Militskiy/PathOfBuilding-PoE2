@@ -1,0 +1,50 @@
+{
+  "league": "Training Ground",
+  "observed_at": "2026-01-01T00:01:00Z",
+  "categories": {
+    "UniqueAccessories": {
+      "core": {
+        "primary": "divine",
+        "rates": {
+          "exalted": 300
+        }
+      },
+      "lines": [
+        {
+          "name": "Headhunter",
+          "baseType": "Heavy Belt",
+          "primaryValue": 1,
+          "listingCount": 7
+        }
+      ]
+    },
+    "Currency": {
+      "core": {
+        "primary": "divine",
+        "rates": {
+          "exalted": 300
+        }
+      },
+      "items": [
+        {
+          "id": "divine",
+          "name": "Divine Orb"
+        },
+        {
+          "id": "chaos",
+          "name": "Chaos Orb"
+        }
+      ],
+      "lines": [
+        {
+          "id": "divine",
+          "primaryValue": 1
+        },
+        {
+          "id": "chaos",
+          "primaryValue": 0.02
+        }
+      ]
+    }
+  }
+}

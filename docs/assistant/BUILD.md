@@ -120,3 +120,31 @@ cargo test --manifest-path $manifest --locked --test characters
 Open Upgrade Check, choose Add character and Preview offline sample to try the signed calculator without network access. The Practice fixture is kept separate from account links. Save it, check some drops, select saved items and choose Compare. Stats only gives parsed item differences without simulation. Measured results show the equipped totals and compare the changed slots without socket bonuses. Open an item for requirements, defenses, sustain and planned socket effects.
 
 `build-sync NAME --league LEAGUE --file PATH` previews a local build. Repeat with `--apply RECEIPT` to commit that exact preview. Use `--undo` instead of an input to restore the previous snapshot. `sync NAME PATH --league LEAGUE` is a direct local import. `--estimates` permits local XML when a calculator is unavailable. The application never follows an external desktop or discovers account settings.
+
+## Catalog and prices
+
+See [market setup](MARKET.md). Run from the repository root with the release executable and an empty test home. The historical example checks missing coverage and expiry without a provider.
+
+```powershell
+$league = 'Training Ground'
+& $app --home $data market-refresh --league $league --snapshot assistant/fixtures/market.json
+& $app --home $data market-status --league $league
+& $app --home $data market-uniques --league $league --query Headhunter --table
+& $app --home $data market-quote --league $league --code div --buy 330 --sell 320
+& $app --home $data market-exchange --league $league --query div --table
+& $app --home $data market-quote --league $league --code div --automatic
+```
+
+With a local RePoE set, use `catalog index PATH`. The directory holds base_items, mods, mods_by_base, stat_descriptions, augments, uniques, skills and source as JSON files. The source record identifies the version. An explicit `catalog refresh` obtains the same inputs from the network. The optional full-index audit requires the populated home.
+
+```powershell
+& $app --home $data lookup base Greatsword --limit 1
+& $app --home $data affixes Greatsword --level 73
+& $app --home $data market-bases --league $league --query Greatsword --level 73 --quality 20 --sockets 2
+$env:POB2_TEST_CATALOG_HOME = $data
+cargo test --manifest-path $manifest --release --test markets --locked --offline -- --nocapture
+$env:POB2_PREVIEW_CATALOG = $data
+cargo test --manifest-path $manifest --locked --release --lib desktop::preview
+```
+
+The desktop uses all loaded rows. The list commands support --query, --offset, --limit and --sort with name, price or price-asc. Use --table for Markdown. Use market-status to see missing data. Only market-refresh without --snapshot, explicit rates-refresh without --offline and eligible post-result refreshes request pricing data. Demo stays offline.

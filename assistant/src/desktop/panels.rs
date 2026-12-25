@@ -124,13 +124,7 @@ impl Assistant {
             Page::Quick => self.quick_controls(ui, r),
             Page::History => self.history_controls(ui, r),
             Page::Upgrade => self.upgrade_controls(ui, r),
-            _ => label(
-                ui.painter(),
-                r.left_center() + vec2(18., 0.),
-                "This tool requires a later milestone.",
-                body(15.),
-                MUTED,
-            ),
+            _ => self.market_controls(ui, r),
         }
         y += size + 16.;
         self.results(ui, rect(x, y, width, (s.bottom() - y - pad).max(100.)));
@@ -233,39 +227,6 @@ impl Assistant {
             row += area.height() + 4.;
         }
         self.cache_summary(ui, rect(x + 14., r.bottom() - 168., r.width() - 28., 148.));
-    }
-    fn cache_summary(&mut self, ui: &mut Ui, r: Rect) {
-        let p = ui.painter();
-        let start = r.left() + 13.;
-        let y = r.top();
-        p.rect_filled(r, 5, rgb(22, 26, 28));
-        stroke(p, r, 5, rgb(65, 61, 51));
-        label(p, pos2(start, y + 21.), "MARKET CACHE", strong(11.), MUTED);
-        p.circle_filled(pos2(r.right() - 17., y + 21.), 4., AMBER);
-        label(
-            p,
-            pos2(start, y + 48.),
-            "Never refreshed",
-            strong(15.),
-            TEXT,
-        );
-        label(
-            p,
-            pos2(start, y + 72.),
-            "Local prices only",
-            body(13.),
-            MUTED,
-        );
-        if button(
-            ui,
-            rect(start, y + 97., r.width() - 26., 36.),
-            "cache-rail",
-            "Market cache",
-            false,
-            true,
-        ) {
-            self.switch(ui.ctx(), Page::Cache)
-        }
     }
     fn header(&mut self, ui: &mut Ui, r: Rect, pad: f32) {
         let p = ui.painter().clone();
@@ -436,6 +397,7 @@ impl Assistant {
             "prices",
             &mut self.form.prices,
             &[
+                (Prices::Daily, "Saved + daily refresh".into()),
                 (Prices::Local, "Local prices only".into()),
                 (Prices::Prepare, "Prepare rare searches".into()),
                 (Prices::All, "Prepare all searches".into()),

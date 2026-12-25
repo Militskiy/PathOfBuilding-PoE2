@@ -1,7 +1,13 @@
 use super::{Action, Drop, Prefer};
 use crate::{item::Item, score::grouped};
 
-pub(super) fn advise(d: &mut Drop, item: &Item, tracked: Option<&str>, at: i64) {
+pub(super) fn advise(
+    d: &mut Drop,
+    item: &Item,
+    tracked: Option<&str>,
+    at: i64,
+    drop_level: Option<u32>,
+) {
     if item.salvage() {
         let sockets = item
             .sockets
@@ -50,11 +56,17 @@ pub(super) fn advise(d: &mut Drop, item: &Item, tracked: Option<&str>, at: i64) 
         d.warnings
             .push("Identify the exact variant before applying a price.".into());
     }
-    let (action, reason) = decide(d, item, tracked, at);
+    let (action, reason) = decide(d, item, tracked, at, drop_level);
     d.action = action;
     d.reason = reason;
 }
-fn decide(d: &Drop, item: &Item, tracked: Option<&str>, at: i64) -> (Action, String) {
+fn decide(
+    d: &Drop,
+    item: &Item,
+    tracked: Option<&str>,
+    at: i64,
+    drop_level: Option<u32>,
+) -> (Action, String) {
     use Action::*;
     if !item.restricted.is_empty() {
         return (Review, item.restricted.join(", "));
@@ -70,12 +82,17 @@ fn decide(d: &Drop, item: &Item, tracked: Option<&str>, at: i64) -> (Action, Str
     }
     let high_base = item.rarity == "Normal"
         && item.item_level >= Some(70)
-        && (item.requirements.level >= 65
-            || item.requirements.level == 0
-                && item
-                    .rolls
-                    .iter()
-                    .any(|r| r.line.contains("increased Melee Strike Range")));
+        && drop_level.map_or_else(
+            || {
+                item.requirements.level >= 65
+                    || item.requirements.level == 0
+                        && item
+                            .rolls
+                            .iter()
+                            .any(|r| r.line.contains("increased Melee Strike Range"))
+            },
+            |level| level >= 65,
+        );
     let keep = high_base || item.rarity == "Unique" || d.substats.band == "keep";
     // The local shortcut can still flag a standout on an independently protected
     // item during the remaining 24-hour ballpark window. It needs a fresh review.

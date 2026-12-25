@@ -327,7 +327,15 @@ pub fn run(
     } else {
         TransactionBehavior::Deferred
     })?;
-    let result = evaluate(&tx, opt, &source, batch, name, at)?;
+    let result = evaluate(
+        &tx,
+        opt,
+        &source,
+        batch,
+        name,
+        at,
+        &crate::catalog::DropLevels::new(home),
+    )?;
     if write {
         storage::touch(&tx, &result.league, at)?;
     }
@@ -341,6 +349,7 @@ fn evaluate(
     batch: Batch,
     name: String,
     at: i64,
+    catalog: &crate::catalog::DropLevels<'_>,
 ) -> Result<Run> {
     let incremental =
         opt.incremental || (matches!(source, Source::History) && opt.writes() && !opt.full_history);
@@ -432,7 +441,7 @@ fn evaluate(
                 d.substats = score::grade(&item, &rules);
                 d.rule_id =
                     item::hash(&serde_json::to_string(&rules.get(&item.kind))?)[..12].to_owned();
-                refresh_item(db, &name, &mut d, &item, opt, at)?;
+                refresh_item(db, &name, &mut d, &item, opt, at, catalog)?;
                 d.item = Some(item);
                 if opt.writes() && existing.is_none() {
                     d.loot_id = Some(history::insert(db, &name, &opt.owner, &d)?);
@@ -448,15 +457,29 @@ fn refresh_stack(db: &Connection, name: &str, d: &mut Drop, opt: &Options, at: i
     d.evidence.clear();
     if !opt.no_prices
         && let Some(n) = d.quantity
-        && let Some(rate) = price::rate(db, name, &d.name, at)?
     {
-        let total = n as f64 * rate.ex;
-        if total.is_finite() && total > 0. {
-            let mut e = Evidence::estimate(&rate.source, rate.observed, &d.name, n as f64, None);
-            e.ex_value = Some(total);
-            e.rate = Some(rate);
-            d.evidence.push(e);
-        }
+        let (rate, estimate) = price::valuation(db, name, &d.name, at)?;
+        let mut evidence = if let Some(row) = estimate
+            && let (Some(unit), Some(each), Some(stamp)) = (row.unit, row.amount, row.observed)
+        {
+            Evidence::estimate(
+                &row.source,
+                stamp,
+                &unit,
+                price::positive(each * n as f64)?,
+                None,
+            )
+        } else if let Some(r) = &rate {
+            Evidence::estimate(&r.source, r.observed, &d.name, n as f64, None)
+        } else {
+            return Ok(());
+        };
+        evidence.ex_value = rate
+            .as_ref()
+            .map(|r| n as f64 * r.ex)
+            .filter(|v| v.is_finite() && *v > 0.);
+        evidence.rate = rate;
+        d.evidence.push(evidence);
     }
     Ok(())
 }
@@ -467,6 +490,7 @@ fn refresh_item(
     item: &Item,
     opt: &Options,
     at: i64,
+    catalog: &crate::catalog::DropLevels<'_>,
 ) -> Result<()> {
     d.warnings.clear();
     d.evidence.clear();
@@ -487,7 +511,19 @@ fn refresh_item(
         .prepare_cached("SELECT tab FROM owned WHERE league=? AND fingerprint=? LIMIT 1")?
         .query_row(params![name, d.fingerprint], |r| r.get(0))
         .optional()?;
-    decision::advise(d, item, tracked.as_deref(), at);
+    let level = if item.rarity == "Normal" && item.item_level >= Some(70) {
+        match catalog.find(&item.base) {
+            Ok(level) => level,
+            Err(error) => {
+                d.warnings
+                    .push(format!("Catalog unavailable, check this base. {error}"));
+                None
+            }
+        }
+    } else {
+        None
+    };
+    decision::advise(d, item, tracked.as_deref(), at, level);
     Ok(())
 }
 /// Reprice the actual batch in memory. Transient rows, indices, versions and IDs survive.
@@ -503,9 +539,10 @@ pub fn reprice(home: &Path, previous: &Run, opt: &Options, at: i64) -> Result<Ru
     let tx = db.transaction()?;
     let mut run = previous.clone();
     run.at = at;
+    let catalog = crate::catalog::DropLevels::new(home);
     for d in &mut run.table {
         if let Some(item) = d.item.take() {
-            refresh_item(&tx, &run.league, d, &item, opt, at)?;
+            refresh_item(&tx, &run.league, d, &item, opt, at, &catalog)?;
             d.item = Some(item);
         } else {
             refresh_stack(&tx, &run.league, d, opt, at)?;

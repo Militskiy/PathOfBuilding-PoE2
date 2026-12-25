@@ -5,28 +5,28 @@ The reference evidence column names the inspected working source or synthetic te
 | Capability | Reference evidence | Implementation | Test | Status | Remaining gap |
 | --- | --- | --- | --- | --- | --- |
 | doctor, init | cli, store | src/storage | fresh home and doctor | Verified M2 | — |
-| desktop-info, seven pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | src/desktop | offscreen, late result | Partial M2 | remaining pages and release states in M3–6 |
+| desktop-info, seven pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | src/desktop | offscreen, late result | Verified M4 | release states in M6 |
 | engine | pob_engine, pob.lua, simulation, worker | src/engine, pack.rs | --engine-audit, repeated_real_comparisons | Verified M1 | distribution UI in M6 |
 | pob-release, pob-desktop | pob_release, pob_desktop, handoff.rs | updates | bad candidate | Superseded | one host and pack |
-| quick-loot | test_quick_loot | src/loot | quick, quick_bench | Verified M2 | cache refresh in M4 |
+| quick-loot | test_quick_loot | src/loot | quick, quick_bench | Verified M2, M4 | — |
 | ql, ql.ps1 | cli, ql.ps1 | src/cli, scripts/ql.ps1 | supplied mode, report privacy | Verified M2 | — |
-| item | cli, items | src/item | English PoB, game and variants | Verified M2 | catalog joins in M4 |
+| item | cli, items | src/item | English PoB, game and variants | Verified M2, M4 | high-level bases use the installed catalog when available |
 | loot-rules | loot_rules, substats | src/score | threshold changes | Verified M2 | — |
 | loot-history, loot-compare | loot_history | src/loot/history | version isolation and ID replay | Verified M2 | — |
 | quick-compare | cli | src/loot/history | directional cost reports | Verified M2 | — |
-| loot-prices | loot_prices, valuation | src/price | spread, stale, overlap, standout, scopes | Verified M2 | exchange snapshot import in M4 |
+| loot-prices | loot_prices, valuation | src/price | spread, stale, overlap, standout, scopes | Verified M2, M4 | — |
 | gear-check, simulate | simulation, test_loadout | gear | calculator, characters | Verified M3 | unsupported modifiers flagged |
 | character-list, characters | roster, desktop | account and snapshots | cross-league and roster-only tests | Verified M3 | local summaries by default |
 | account-session, character-sync | account, account_session, test_character_import | account and snapshots | synthetic PKCE and signed calculator | Verified synthetic M3 | live sign-in excluded |
 | character-page, Desktop response listener, log watcher | roster, pob_handoff, pob_window | account | no background login | Superseded | preserve old data |
 | builds, build-sync, sync | build_sync, store | snapshots | preview receipt and atomic Undo | Verified M3 | local XML and build codes, no external app discovery |
 | market-open | trade_urls, trade.rs | src/trade | bounded share decoding and scope | Verified M2 | browser opening by player only |
-| market-status, market-refresh | market_cache | cache | conditional retry | Planned M4 | provider coverage |
-| market-bases | market_index | market | exact levels | Planned M4 | catalog |
-| market-uniques, unique-prices | unique_prices, market_index | market | Headhunter | Planned M4 | match variants |
-| market-exchange, market-quote | test_exchange | exchange | midpoint expiry | Planned M4 | routes |
-| rates, rates-refresh | rate_cache | exchange | historical digest | Planned M4 | preserve age |
-| catalog, lookup, affixes | catalog, affixes, sources | catalog | item eligibility | Planned M4–5 | indexed data |
+| market-status, market-refresh | market_cache | cache | conditional retry | Verified synthetic M4 | live economy categories require an operator relay |
+| market-bases | market_index | market | exact levels | Verified M4 | catalog download or local index |
+| market-uniques, unique-prices | unique_prices, market_index | market | Headhunter | Verified M4 | observed prices only |
+| market-exchange, market-quote | test_exchange | exchange | midpoint expiry | Verified M4 | no live bids assumed |
+| rates, rates-refresh | rate_cache | exchange | historical digest | Verified synthetic M4 | no live rate requests |
+| catalog, lookup, affixes | catalog, affixes, sources | catalog | item eligibility | Verified M4 | catalog data stays local |
 | start, show, history | store | profiles | saved revision | Planned M5 | state |
 | equip, level, rune | store, daily-updates | profiles | manual conflicts | Planned M5 | reconciliation |
 | profile, analyze | analysis, build-analysis | analysis | isolated probes | Planned M5 | profile weights |

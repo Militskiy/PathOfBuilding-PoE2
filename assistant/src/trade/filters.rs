@@ -248,21 +248,29 @@ fn relaxed(item: &Item, q: &mut Value) {
     }
 }
 fn pair(name: &str, mut q: Value, signature: &Value) -> Result<(String, String, Option<String>)> {
-    let url = encode(name, q.clone())?;
+    q["status"] = json!({"option":super::BUYOUT});
+    let exact = q.clone();
+    let url = encode(name, exact.clone())?;
     let stats = q["stats"][0]["filters"].as_array_mut().unwrap();
     let broader = if stats.len() > 1 {
         stats.pop();
-        Some(encode(name, q)?)
+        Some(encode(name, q.clone())?)
     } else if let Some(level) = q
         .pointer_mut("/filters/type_filters/filters/ilvl")
         .and_then(Value::as_object_mut)
     {
         level.remove("max");
-        Some(encode(name, q)?)
+        Some(encode(name, q.clone())?)
     } else {
         None
     };
-    let key = price_key(name, signature, &url, broader.as_deref())?;
+    // Generate the compatibility key from the very queries being encoded.
+    // Avoid inflating thousands of URLs during a full catalog render.
+    let key = super::query_key(
+        name,
+        signature,
+        std::iter::once(exact).chain(broader.is_some().then_some(q)),
+    );
     Ok((key, url, broader))
 }
 pub fn loot(name: &str, item: &Item, quick: bool) -> Result<Option<Search>> {
@@ -301,4 +309,59 @@ pub fn loot(name: &str, item: &Item, quick: bool) -> Result<Option<Search>> {
         base_key,
         engine,
     }))
+}
+
+/// Normal crafting bases use the same exact/broader tags as a Quick Loot
+/// observation. Keep the signature distinct from an individual implicit roll.
+pub fn base(league: &str, base: &str, level: u32, quality: u32, sockets: u32) -> Result<Search> {
+    anyhow::ensure!(
+        !base.is_empty() && (60..=100).contains(&level) && quality <= 100 && sockets <= 6,
+        "Invalid crafting base constraints"
+    );
+    let mut q = json!({"type":base,"stats":[{"type":"and","filters":[]}],
+        "filters":{"type_filters":{"filters":{"rarity":{"option":"normal"},"ilvl":{"min":level,"max":level}}}}});
+    if quality > 0 {
+        q["filters"]["type_filters"]["filters"]["quality"] = json!({"min":quality});
+    }
+    if sockets > 0 {
+        q["filters"]["equipment_filters"] =
+            json!({"disabled":false,"filters":{"rune_sockets":{"min":sockets}}});
+    }
+    market_search(league, q, &json!(["normal_base"]))
+}
+pub fn unique(
+    league: &str,
+    name: &str,
+    base: &str,
+    variant: &str,
+    corrupted: Option<bool>,
+) -> Result<Search> {
+    let mut q = json!({"name":name.trim_start_matches("Foulborn "),"stats":[{"type":"and","filters":[]}],
+        "filters":{"type_filters":{"filters":{"rarity":{"option":"unique"}}}}});
+    if !base.is_empty() {
+        q["type"] = json!(base)
+    }
+    if let Some(flag) = corrupted {
+        q["filters"]["misc_filters"] = json!({"filters":{"corrupted":{"option":flag.to_string()}}});
+    }
+    if name.starts_with("Foulborn ") || variant.eq_ignore_ascii_case("foulborn") {
+        q["filters"]["misc_filters"]["filters"]["foulborn_item"] = json!({"option":"true"});
+    }
+    market_search(
+        league,
+        q,
+        &json!(["unique", name, base, variant, corrupted]),
+    )
+}
+fn market_search(league: &str, q: Value, signature: &Value) -> Result<Search> {
+    let (key, url, broader_url) = pair(league, q, signature)?;
+    Ok(Search {
+        key,
+        url,
+        broader_url,
+        exact_key: None,
+        exact_url: None,
+        base_key: None,
+        engine: None,
+    })
 }

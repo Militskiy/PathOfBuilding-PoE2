@@ -1,9 +1,17 @@
 //! Console dispatch is also exercised in-process by the offline benchmark.
 mod characters;
 mod drops;
+mod market;
+use crate::catalog;
 use crate::{input::WindowsHistory, storage};
 use anyhow::Result;
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
+#[derive(Clone, Debug, ValueEnum)]
+pub enum CatalogOperation {
+    Refresh,
+    Index,
+    Status,
+}
 use serde::Serialize;
 use serde_json::json;
 use std::path::PathBuf;
@@ -26,6 +34,24 @@ pub enum Command {
     /// Check local storage without opening an account or calculator.
     Doctor,
     Init,
+    /// Update the public game catalog or index a local seven-file RePoE snapshot.
+    Catalog {
+        operation: CatalogOperation,
+        path: Option<PathBuf>,
+    },
+    Lookup {
+        kind: String,
+        query: String,
+        #[arg(long, default_value_t = 5)]
+        limit: usize,
+    },
+    Affixes {
+        base: String,
+        #[arg(long)]
+        level: Option<u32>,
+        #[arg(long, default_value = "")]
+        filter: String,
+    },
     DesktopInfo,
     /// Saved summaries in a single league or across all leagues.
     #[command(visible_aliases=["character-list","builds"])]
@@ -50,6 +76,8 @@ pub enum Command {
         options: drops::Compare,
     },
     LootPrices(drops::Sample),
+    #[command(flatten)]
+    Market(market::Command),
     /// Open a verified Instant Buyout share in the system browser.
     MarketOpen {
         #[arg(long)]
@@ -63,6 +91,10 @@ pub fn json_text(value: &impl Serialize) -> Result<String> {
 }
 impl Cli {
     pub fn execute(self) -> Result<String> {
+        self.dispatch(&mut None)
+    }
+    pub fn dispatch(self, after: &mut Option<crate::market::cache::Daily>) -> Result<String> {
+        *after = None;
         let home = match self.home {
             Some(path) => path,
             None => storage::default_home()?,
@@ -81,6 +113,36 @@ impl Cli {
                     "pages":crate::desktop::Page::ALL.map(|p|p.title()),"quick_loot":"offline","engine":{"runtime":true,"started":false}}),
                 )
             }
+            Command::Catalog { operation, path } => json_text(&match (operation, path) {
+                (CatalogOperation::Refresh, None) => catalog::download(&home)?,
+                (CatalogOperation::Status, None) => catalog::open(&home)?
+                    .as_ref()
+                    .map(catalog::summary)
+                    .transpose()?
+                    .unwrap_or(json!({})),
+                (CatalogOperation::Index, Some(path)) => catalog::index(&home, &path)?,
+                _ => anyhow::bail!("Supply a catalog directory only for catalog index"),
+            }),
+            Command::Lookup { kind, query, limit } => json_text(&catalog::lookup(
+                &catalog::require(&home)?,
+                &kind,
+                &query,
+                limit,
+            )?),
+            Command::Affixes {
+                base,
+                level,
+                filter,
+            } => {
+                let mut entries = catalog::pool(&catalog::require(&home)?, &base, level)?;
+                let text = filter.to_lowercase();
+                entries.retain(|a| {
+                    [&a.id, &a.effect, &a.family, &a.kind]
+                        .iter()
+                        .any(|v| v.to_lowercase().contains(&text))
+                });
+                json_text(&entries)
+            }
             Command::Characters(args) => args.call(&home),
             Command::AccountSession(args) => args.call(&home),
             Command::CharacterSync(args) => args.call(&home, at),
@@ -89,15 +151,18 @@ impl Cli {
             Command::Simulate(args) => args.call(&home),
             Command::GearCheck(args) => args.call(&home, at),
             Command::QuickLoot(args) => {
-                args.call(&home, &mut WindowsHistory, self.desktop, false, at)
+                args.call(&home, &mut WindowsHistory, self.desktop, false, at, after)
             }
-            Command::Ql(args) => args.call(&home, &mut WindowsHistory, self.desktop, true, at),
+            Command::Ql(args) => {
+                args.call(&home, &mut WindowsHistory, self.desktop, true, at, after)
+            }
             Command::LootHistory(args) => args.call(&home, self.desktop, at),
             Command::LootPrices(args) => args.call(&home, at),
             Command::Item(args) => args.call(&home, at),
             Command::LootRules(args) => args.call(&home),
             Command::QuickCompare(args) => args.call(&home, "", at),
             Command::LootCompare { character, options } => options.call(&home, &character, at),
+            Command::Market(command) => command.call(&home, self.desktop, at),
             Command::MarketOpen { league, url } => {
                 crate::trade::open(&url, &league)?;
                 json_text(&json!({"opened":true,"availability_verified":false}))

@@ -164,6 +164,16 @@ fn preview() {
         ("roster", 1100, 760),
         ("import", 1100, 760),
         ("account-error", 1100, 760),
+        ("uniques", 1280, 828),
+        ("uniques-small", 900, 660),
+        ("bases", 1280, 828),
+        ("bases-small", 900, 660),
+        ("exchange", 1280, 828),
+        ("exchange-small", 900, 660),
+        ("quote", 1120, 760),
+        ("cache", 1200, 780),
+        ("cache-small", 900, 660),
+        ("cache-error", 1100, 760),
     ] {
         let ctx = Context::default();
         let home = tempfile::tempdir().unwrap();
@@ -223,6 +233,10 @@ fn preview() {
                     }
                 }
             }
+            "uniques" | "uniques-small" | "bases" | "bases-small" | "exchange"
+            | "exchange-small" | "quote" | "cache" | "cache-small" | "cache-error" => {
+                market_preview(&mut app, name);
+            }
             "history" => {
                 app.page = Page::History;
                 let db = storage::open(home.path(), false).unwrap();
@@ -264,4 +278,170 @@ fn changing_owner_clears_formatted_output_and_details() {
             && app.row.is_none()
             && app.order.is_none()
     );
+}
+
+fn market_preview(app: &mut Assistant, screen: &str) {
+    use crate::{
+        catalog,
+        market::{
+            browse, cache,
+            exchange::{CHAOS, DIV, EX},
+        },
+    };
+    use serde_json::json;
+    let mut db = storage::open(&app.home, true).unwrap();
+    let mut feeds = json!({});
+    for (i, key) in [
+        "UniqueWeapons",
+        "UniqueArmours",
+        "UniqueAccessories",
+        "UniqueFlasks",
+        "UniqueCharms",
+        "UniqueJewels",
+        "UniqueSanctumRelics",
+        "UniqueTablets",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut lines = vec![];
+        for j in 1..=12 {
+            lines.push(json!({"name":format!("Practice {} {j}",&key[6..]),"baseType":"Practice base","primaryValue":(i+j)as f64*1.1,"listingCount":j*8}));
+        }
+        if i == 2 {
+            lines.push(json!({"name":"Headhunter","baseType":"Heavy Belt","primaryValue":284,"listingCount":344}))
+        }
+        feeds[key] = json!({"core":{"primary":"divine","rates":{"exalted":300}},"lines":lines});
+    }
+    let hour = AT - AT % 3600;
+    let records = json!({"league":PRACTICE,"observed_at":storage::timestamp(AT),"categories":feeds,"hour":{"next_change_id":hour,"markets":[
+        {"league":PRACTICE,"market_pair":[EX,DIV],"volume_traded":{(EX):30000,(DIV):100},"lowest_ratio":{(EX):290,(DIV):1},"highest_ratio":{(DIV):1,(EX):330}},
+        {"league":PRACTICE,"market_pair":[CHAOS,EX],"volume_traded":{(CHAOS):2000,(EX):5600}},
+        {"league":PRACTICE,"market_pair":["Metadata/Items/Currency/CurrencyAddModToMagic",EX],"volume_traded":{"Metadata/Items/Currency/CurrencyAddModToMagic":911,(EX):112}}
+    ]}});
+    let cat = std::env::var_os("POB2_PREVIEW_CATALOG")
+        .and_then(|path| catalog::open(Path::new(&path)).unwrap());
+    cache::import(&mut db, cat.as_ref(), PRACTICE, &records, AT).unwrap();
+    let base = filters::base(PRACTICE, "Greatsword", 73, 0, 0).unwrap();
+    price::record(
+        &db,
+        &Observation {
+            league: PRACTICE.into(),
+            key: base.key,
+            url: base.url,
+            observed_at: storage::timestamp(AT - 120),
+            broader: false,
+            matches: Some(5),
+            gold_fee: None,
+            asks: vec!["ex=15".into(), "ex=17".into(), "ex=18".into()],
+        },
+        AT,
+    )
+    .unwrap();
+    let stale = screen.starts_with("cache");
+    let at = AT + if stale { 25 * 3600 } else { 240 };
+    let mut status = cache::status(&db, PRACTICE, cat.as_ref(), at).unwrap();
+    app.market.preview_at = Some(at);
+    assert_eq!(status.stamp.observed, Some(AT));
+    assert_eq!(
+        status.stamp.refreshed_local.as_deref(),
+        Some(cache::local_text(AT).as_str())
+    );
+    if screen == "cache-error" {
+        let error = "HTTP 429. Retry in 60 seconds";
+        status.stamp.last_error = Some(error.into());
+        status.categories.get_mut("UniqueWeapons").unwrap().failure = Some(error.into());
+        app.notice = Some(Err(
+            "Some categories failed to refresh. Previous prices and timestamps are preserved."
+                .into(),
+        ));
+    }
+    app.market.stamp = status.stamp.clone();
+    app.market.catalog_missing = cat.is_none();
+    app.market.status = Some(status.clone());
+    if screen.starts_with("uniques") {
+        app.page = Page::Uniques;
+        app.table = browse::uniques(&db, PRACTICE, cat.as_ref(), at).unwrap();
+        app.selection.filter("Headhunter".into());
+    } else if screen.starts_with("bases") {
+        app.page = Page::Bases;
+        app.market.filter.level = Some(73);
+        app.table = browse::bases(&db, PRACTICE, cat.as_ref(), app.market.filter, at).unwrap();
+        app.selection.filter("sword".into());
+    } else if screen.starts_with("cache") {
+        app.page = Page::Cache;
+        app.table = browse::coverage(&status)
+    } else {
+        app.page = Page::Exchange;
+        app.table = browse::currencies(&db, PRACTICE, cat.as_ref(), at).unwrap();
+        app.selection.filter("Orb".into());
+        if screen == "quote" {
+            let row = app.table.rows.iter().find(|row| row.id == "div").unwrap();
+            let mut form = market::Quote::from(row).unwrap();
+            form.buy = "330".into();
+            form.sell = "320".into();
+            app.market.quote = Some(form)
+        }
+    }
+}
+#[test]
+fn market_keyboard_filter_ignores_other_leagues_and_preserves_focus() {
+    let ctx = Context::default();
+    let home = tempfile::tempdir().unwrap();
+    let mut app = fixture(&ctx, home.path());
+    market_preview(&mut app, "uniques");
+    app.selection.filter(String::new());
+    frame(&ctx, &mut app, 1280, 828, vec![])
+        .textures_delta
+        .clear();
+    tap(&ctx, &mut app, pos2(410., 232.));
+    let focus = ctx.memory(|m| m.focused());
+    assert!(focus.is_some());
+    for (i, c) in "Headhunter".char_indices() {
+        app.selection.page = 8;
+        frame(&ctx, &mut app, 1280, 828, vec![Event::Text(c.to_string())])
+            .textures_delta
+            .clear();
+        assert_eq!(app.selection.query, "Headhunter"[..=i]);
+        assert_eq!(app.selection.page, 0);
+    }
+    assert_eq!(app.selection.order(&app.table).len(), 1);
+    let stamp = app.market.stamp.observed;
+    for league in ["Wrong", PRACTICE] {
+        app.market.generation = 3;
+        app.market.pending.insert(league.into(), 3);
+        app.market_sender
+            .send(market::Message {
+                league: league.into(),
+                generation: 3,
+                refreshed: true,
+                result: Ok(crate::market::cache::Stamp {
+                    observed: Some(50),
+                    ..Default::default()
+                }),
+            })
+            .unwrap();
+        frame(&ctx, &mut app, 1280, 828, vec![])
+            .textures_delta
+            .clear();
+        assert_eq!(focus, ctx.memory(|m| m.focused()));
+        assert_eq!(app.league, PRACTICE);
+        assert_eq!(app.selection.query, "Headhunter");
+        assert!(!app.market.busy(league));
+        if league != PRACTICE {
+            assert_eq!(app.market.stamp.observed, stamp);
+        } else {
+            let started = Instant::now();
+            while app.busy && started.elapsed() < Duration::from_secs(8) {
+                std::thread::sleep(Duration::from_millis(5));
+                frame(&ctx, &mut app, 1280, 828, vec![])
+                    .textures_delta
+                    .clear();
+            }
+            assert!(!app.busy);
+            assert_eq!(app.market.stamp.observed, Some(AT));
+            assert_eq!(app.selection.query, "Headhunter");
+            assert_eq!(focus, ctx.memory(|m| m.focused()));
+        }
+    }
 }

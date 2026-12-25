@@ -94,6 +94,7 @@ impl Quick {
         desktop: bool,
         shortcut: bool,
         at: i64,
+        after: &mut Option<crate::market::cache::Daily>,
     ) -> Result<String> {
         let last = self.input.last;
         let source = self.input.source(shortcut)?;
@@ -127,13 +128,23 @@ impl Quick {
             checks,
             ..Default::default()
         };
-        let result = loot::run(home, &opt, source, reader, at)?;
+        let mut result = loot::run(home, &opt, source, reader, at)?;
+        *after = crate::market::cache::Daily::schedule(home, &opt, &mut result);
         if !desktop && !self.chat && !brief && !self.table {
-            return json_text(&result.json()?);
+            let mut output = result.json()?;
+            output["cache_requested"] = json!(after.is_some());
+            return json_text(&output);
         }
         let mut table = Table::quick(&result, opt.writes() && !self.no_prices);
+        if after.is_some() {
+            table
+                .notes
+                .push("Daily refresh requested. Showing the saved snapshot.".into())
+        }
         if desktop {
-            return json_text(&table.packet()?);
+            let mut packet = table.packet()?;
+            packet["cache_requested"] = json!(after.is_some());
+            return json_text(&packet);
         }
         if self.table {
             return Ok(table.markdown());
@@ -406,10 +417,12 @@ impl ItemArgs {
 pub struct Sample {
     #[arg(long)]
     pub league: String,
-    #[arg(long)]
-    pub key: String,
-    #[arg(long)]
-    pub url: String,
+    #[arg(long, required_unless_present = "exchange")]
+    pub key: Option<String>,
+    #[arg(long, required_unless_present = "exchange")]
+    pub url: Option<String>,
+    #[arg(long,conflicts_with_all=["key","url","asks","matches","gold_fee","seen_now","observed_at","broader"])]
+    pub exchange: Option<PathBuf>,
     #[arg(long, group = "time")]
     pub observed_at: Option<String>,
     #[arg(long, group = "time")]
@@ -425,6 +438,17 @@ pub struct Sample {
 }
 impl Sample {
     pub fn call(self, home: &Path, at: i64) -> Result<String> {
+        if let Some(file) = self.exchange {
+            let count = crate::market::cache::import_overview(
+                &mut storage::open(home, true)?,
+                &self.league,
+                &super::market::read(&file)?,
+                at,
+            )?;
+            return json_text(
+                &json!({"league":self.league,"stored":count,"source":"poe.ninja","offline":true,"availability_verified":false}),
+            );
+        }
         let observed_at = if self.seen_now {
             storage::timestamp(at)
         } else {
@@ -433,8 +457,8 @@ impl Sample {
         };
         let sample = Observation {
             league: self.league,
-            key: self.key,
-            url: self.url,
+            key: self.key.context("Supply a price key")?,
+            url: self.url.context("Supply a matching URL")?,
             observed_at,
             broader: self.broader,
             matches: self.matches,

@@ -1,4 +1,5 @@
 //! Player-reviewed asks stay separate from estimates and confirmed transactions.
+pub(crate) mod reviews;
 use crate::{
     item::{Item, currency},
     storage,
@@ -73,10 +74,15 @@ impl Evidence {
     pub fn convert(&mut self, db: &Connection, name: &str, at: i64) -> Result<()> {
         self.ex_value = None;
         self.rate = None;
+        let mut sampled = None;
         for band in &self.bands {
+            if self.ex_value.is_some() && sampled >= band.sample {
+                continue;
+            }
             if let Some(rate) = rate(db, name, &band.unit, at)? {
                 let ex = band.median * rate.ex;
-                if ex.is_finite() && ex > 0. && self.ex_value.is_none_or(|v| v > ex) {
+                if ex.is_finite() && ex > 0. {
+                    sampled = band.sample;
                     self.ex_value = Some(ex);
                     self.rate = Some(rate);
                 }
@@ -215,6 +221,10 @@ impl Observation {
 pub fn record(db: &Connection, sample: &Observation, at: i64) -> Result<Evidence> {
     let e = sample.validate(at)?;
     let saved = serde_json::to_string(sample)?;
+    let own = db
+        .is_autocommit()
+        .then(|| db.unchecked_transaction())
+        .transpose()?;
     let n=db.execute("INSERT INTO observations(league,search_key,broader,observed,data)
         SELECT ?1,?2,?3,?4,?5 WHERE NOT EXISTS(SELECT 1 FROM observations WHERE league=?1 AND search_key=?2 AND broader=?3 AND observed>?4)
         ON CONFLICT(league,search_key,broader,observed) DO UPDATE SET data=excluded.data WHERE data=excluded.data",
@@ -223,6 +233,10 @@ pub fn record(db: &Connection, sample: &Observation, at: i64) -> Result<Evidence
         n == 1,
         "A different observation already exists at this time or later"
     );
+    reviews::index(db, sample)?;
+    if let Some(tx) = own {
+        tx.commit()?;
+    }
     Ok(e)
 }
 pub fn samples(db: &Connection, name: &str, key: &str, at: i64) -> Result<Vec<Evidence>> {
@@ -259,7 +273,67 @@ pub fn save_rate(db: &Connection, name: &str, rate: &Rate) -> Result<()> {
     )?;
     Ok(())
 }
+/// Higher wins. Freshness within each tier and a stable source name break ties.
+/// Both table rendering and direct conversions use this ranking.
+pub(crate) fn priority(source: &str) -> u8 {
+    match source {
+        "unit" => 7,
+        "manual" => 6,
+        "GGG" => 5,
+        "poe.ninja · Currency" => 4,
+        "POE2 Scout" => 1,
+        s if s.starts_with("overview · ") => 2,
+        _ => 3,
+    }
+}
 pub fn rate(db: &Connection, name: &str, unit: &str, at: i64) -> Result<Option<Rate>> {
+    Ok(valuation(db, name, unit, at)?.0)
+}
+pub(crate) fn valuation(
+    db: &Connection,
+    league: &str,
+    unit: &str,
+    at: i64,
+) -> Result<(Option<Rate>, Option<crate::market::exchange::Instrument>)> {
+    let direct = preferred(db, league, unit, at, true)?;
+    if direct
+        .as_ref()
+        .is_some_and(|v| priority(&v.source) >= priority("GGG"))
+    {
+        return Ok((direct, None));
+    }
+    let estimate = crate::market::exchange::estimate(db, league, unit, at)?;
+    if let Some(row) = &estimate
+        && let (Some(ex), Some(observed)) = (row.ex_value, row.observed)
+    {
+        let source = format!("{} · {}", row.source, row.category);
+        if direct
+            .as_ref()
+            .is_none_or(|d| priority(&source) >= priority(&d.source))
+        {
+            let rate = Rate {
+                unit: unit.into(),
+                ex,
+                observed,
+                source,
+                route: row.route.clone(),
+            };
+            return Ok((Some(rate), estimate));
+        }
+    }
+    if direct.is_some() {
+        Ok((direct, None))
+    } else {
+        Ok((None, estimate))
+    }
+}
+pub(crate) fn preferred(
+    db: &Connection,
+    name: &str,
+    unit: &str,
+    at: i64,
+    manual: bool,
+) -> Result<Option<Rate>> {
     if unit == "ex" {
         return Ok(Some(Rate {
             unit: unit.into(),
@@ -269,22 +343,44 @@ pub fn rate(db: &Connection, name: &str, unit: &str, at: i64) -> Result<Option<R
             route: "Ex".into(),
         }));
     }
-    let r:Option<Rate>=db.prepare_cached("SELECT rate,observed,source,route FROM rates
-        WHERE league=?1 AND unit=?2 AND observed<=?3 AND observed>?4
-        ORDER BY CASE source WHEN 'manual' THEN 0 WHEN 'GGG' THEN 1 ELSE 2 END,observed DESC LIMIT 1")?
-        .query_row(params![name,unit,at,at-BALLPARK],|r|Ok(Rate{unit:unit.to_owned(),ex:r.get(0)?,observed:r.get(1)?,source:r.get(2)?,route:r.get(3)?})).optional()?;
-    Ok(r.filter(|v| positive(v.ex).is_ok()))
+    let mut statement = db.prepare_cached(
+        "SELECT rate,observed,source,route FROM rates
+        WHERE league=?1 AND unit=?2 AND observed<=?3 AND observed>?4 AND (?5 OR source!='manual')
+        AND (source NOT LIKE 'overview · %' OR 1=(SELECT count(DISTINCT rate) FROM rates
+            WHERE league=?1 AND unit=?2 AND observed<=?3 AND observed>?4 AND source LIKE 'overview · %'))
+        ORDER BY observed DESC,source"
+    )?;
+    let mut rows = statement.query(params![name, unit, at, at - BALLPARK, manual])?;
+    let mut best: Option<Rate> = None;
+    while let Some(row) = rows.next()? {
+        let source: String = row.get(2)?;
+        let ex = row.get(0)?;
+        if positive(ex).is_ok()
+            && best
+                .as_ref()
+                .is_none_or(|old| priority(&source) > priority(&old.source))
+        {
+            best = Some(Rate {
+                unit: unit.to_string(),
+                ex,
+                observed: row.get(1)?,
+                source,
+                route: row.get(3)?,
+            });
+        }
+    }
+    Ok(best)
 }
 pub fn quote_unique(db: &Connection, name: &str, item: &Item, at: i64) -> Result<Option<Evidence>> {
     let Some(variant) = item.variant.as_deref() else {
         return Ok(None);
     };
-    if variant=="default"&&!item.raw.lines().any(|l|l.starts_with("Variant: "))&&
-        db.query_row("SELECT count(DISTINCT variant) FROM estimates WHERE league=? AND name=? AND base=? AND corrupted=?",
-        params![name,item.name,item.base,item.corrupted()],|r|r.get::<_,i64>(0))?>1{return Ok(None)}
-    let mut e:Option<Evidence>=db.query_row("SELECT source,observed,unit,amount,listing_count FROM estimates WHERE
+    if reviews::ambiguous(db, name, item)? {
+        return Ok(None);
+    }
+    let mut e:Option<Evidence>=db.query_row("SELECT source,observed,unit,amount,listing_count FROM unique_rows WHERE
         league=? AND name=? AND base=? AND variant=? AND corrupted=? AND kind='estimate'
-        AND observed<=? AND observed>? AND coalesce(listing_count,1)>0 ORDER BY observed DESC LIMIT 1",
+        AND observed<=? AND observed>? AND amount IS NOT NULL AND coalesce(listing_count,1)>0 ORDER BY observed DESC,source,unit,amount LIMIT 1",
         params![name,item.name,item.base,variant,item.corrupted(),at,at-BALLPARK],
         |r|Ok(Evidence::estimate(&r.get::<_,String>(0)?,r.get(1)?,&r.get::<_,String>(2)?,r.get(3)?,r.get(4)?))).optional()?;
     if let Some(v) = e.as_mut() {
@@ -319,10 +415,11 @@ pub fn lookup(
             candidates.push(e)
         }
     }
-    if item.rarity == "Unique"
-        && let Some(unique) = quote_unique(db, name, item, at)?
-    {
-        candidates.push(unique)
+    if item.rarity == "Unique" && !reviews::ambiguous(db, name, item)? {
+        candidates.extend(reviews::market_asks(db, name, item, at)?);
+        if let Some(unique) = quote_unique(db, name, item, at)? {
+            candidates.push(unique)
+        }
     }
     candidates.sort_by_key(|e| {
         (
@@ -331,6 +428,7 @@ pub fn lookup(
             e.bands.is_empty(),
             e.estimate,
             e.broader,
+            e.scope == "estimate",
             std::cmp::Reverse(e.observed),
         )
     });

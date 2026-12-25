@@ -1,5 +1,6 @@
 //! PoB Buy Similar share format. No equipment search calls or seller interaction.
 pub mod filters;
+pub mod links;
 use crate::item::hash;
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -201,8 +202,16 @@ pub fn open(url: &str, name: &str) -> Result<()> {
 /// Old discovery searches can be reissued. Observations must use the original verified URL.
 pub fn discovery(url: &str, name: &str) -> Result<String> {
     let mut query = decode(url, name)?;
-    if let Some(trade) = query.get_mut("filters").and_then(Value::as_object_mut) {
-        trade.remove("trade_filters");
+    if let Some(groups) = query.get_mut("filters").and_then(Value::as_object_mut)
+        && let Some(filters) = groups
+            .get_mut("trade_filters")
+            .and_then(|v| v.get_mut("filters"))
+            .and_then(Value::as_object_mut)
+    {
+        filters.remove("price");
+        if filters.is_empty() {
+            groups.remove("trade_filters");
+        }
     }
     if query
         .get("filters")
@@ -283,18 +292,24 @@ pub fn price_key(
     url: &str,
     broader: Option<&str>,
 ) -> Result<String> {
+    let queries = std::iter::once(url)
+        .chain(broader)
+        .map(|link| buyout(link, name))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(query_key(name, signature, queries))
+}
+fn query_key(name: &str, signature: &Value, queries: impl IntoIterator<Item = Value>) -> String {
     let mut key = format!(
         "{}-{}",
         &hash(name)[..12],
         &hash(&legacy_json(signature))[..16]
     );
-    for link in std::iter::once(url).chain(broader) {
-        let mut q = buyout(link, name)?;
+    for mut q in queries {
         canonical(&mut q);
         key.push('-');
         key.push_str(&tag(name, &q));
     }
-    Ok(key)
+    key
 }
 pub fn scope(name: &str, key: &str, url: &str, broader: bool) -> Result<&'static str> {
     let tags: Vec<_> = key.split('-').collect();

@@ -183,13 +183,8 @@ impl Assistant {
                 self.upgrade.preview = None;
                 self.clear_results();
                 if self.league != s.league {
-                    self.league = s.league.clone();
+                    self.change_market(ctx, s.league.clone());
                     self.upgrade.selected = false;
-                    self.upgrade_ids.clear();
-                    self.form.owner.clear();
-                    if !self.leagues.contains(&s.league) {
-                        self.leagues.push(s.league.clone())
-                    }
                 }
                 self.upgrade.summaries = summaries;
                 self.upgrade.summaries.retain(|v| v.name != s.name);
@@ -823,6 +818,40 @@ mod tests {
         assert_eq!(app.table.rows.len(), 2);
         assert!(app.table.rows.iter().all(|row| row.loot_id == Some(1)));
         assert_eq!(app.upgrade.compared, vec![1]);
+        let opt = Options {
+            league: Some("Practice".into()),
+            record: true,
+            offline: true,
+            ..Default::default()
+        };
+        let raw=serde_json::json!([item,"Item Class: Stackable Currency\nRarity: Currency\nDivine Orb\n--------\nStack Size: 4/10"]).to_string();
+        let mixed = loot::run(
+            home.path(),
+            &opt,
+            Source::Supplied(raw),
+            &mut WindowsHistory,
+            10,
+        )?;
+        app.sender
+            .send(ResponseMsg {
+                epoch: app.epoch,
+                result: Ok(Assistant::quick_reply(mixed, opt, false)),
+                elapsed: Duration::ZERO,
+            })
+            .unwrap();
+        app.pump(&ctx);
+        assert!(app.market.saved.is_some() && !app.market.repriceable());
+        app.switch(&ctx, Page::Quick);
+        assert_eq!(app.table.rows.len(), 2);
+        assert_eq!(app.batch.as_ref().unwrap().0.at, 10);
+        app.market.stamp.observed = Some(5);
+        let mut summary = updated.summary()?;
+        summary.league = "Other".into();
+        app.page = Page::Upgrade;
+        app.upgrade_reply(&ctx, Answer::Updated(summary, "synced".into(), vec![]));
+        assert_eq!(app.league, "Other");
+        assert!(app.market.stamp.observed.is_none() && app.market.saved.is_none());
+        assert!(app.batch.is_none() && app.upgrade_ids.is_empty());
         Ok(())
     }
 }

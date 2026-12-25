@@ -1,5 +1,6 @@
 pub mod account;
 pub mod build;
+pub mod catalog;
 pub mod cli;
 pub mod desktop;
 pub mod engine;
@@ -7,6 +8,7 @@ pub mod gear;
 pub mod input;
 pub mod item;
 pub mod loot;
+pub mod market;
 pub mod pack;
 pub mod price;
 pub mod report;

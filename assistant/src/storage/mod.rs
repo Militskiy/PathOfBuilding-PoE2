@@ -12,7 +12,11 @@ use std::{
 };
 
 pub const APPLICATION_ID: i32 = 0x504f4232;
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("builds.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("schema.sql"),
+    include_str!("builds.sql"),
+    include_str!("market.sql"),
+];
 pub fn default_home() -> Result<PathBuf> {
     Ok(PathBuf::from(
         std::env::var_os("LOCALAPPDATA").context("Choose an assistant data folder with --home")?,
