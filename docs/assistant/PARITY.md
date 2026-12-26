@@ -7,7 +7,7 @@ The reference evidence column names the inspected working source or synthetic te
 | doctor, init | cli, store | src/storage | fresh home and doctor | Verified M2 | — |
 | desktop-info, eight pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | src/desktop | offscreen, AccessKit, late result, private desktop | Verified M4, M6 | manual screen reader review pending |
 | engine | pob_engine, pob.lua, simulation, worker | src/engine, pack.rs | --engine-audit, repeated_real_comparisons | Verified M1, M6 | local development trust |
-| updates, engine check, install, verify, rollback and recovery | launcher, release and rollback tools | src/release, src/desktop/updates | signed application pair and calculator recovery | Verified local M6 | no production feed |
+| updates, engine check, install, verify, rollback and recovery | launcher, release and rollback tools | src/release, src/desktop/updates | signed 0.1.4 and 0.1.5 test pair, calculator recovery and tamper rejection | Verified locally | [fresh extraction for the first rename](DELIVERY.md#first-upgrade-from-poe2-assistant), no production feed |
 | pob-release, pob-desktop | pob_release, pob_desktop, handoff.rs | updates | bad candidate | Superseded | one host and pack |
 | quick-loot | test_quick_loot | src/loot | quick, quick_bench | Verified M2, M4 | — |
 | ql, ql.ps1 | cli, ql.ps1 | src/cli, scripts/ql.ps1 | supplied mode, report privacy | Verified M2 | — |
@@ -22,7 +22,7 @@ The reference evidence column names the inspected working source or synthetic te
 | account-session, character-sync | account, account_session, test_character_import | account and snapshots | synthetic PKCE, Windows credential round trip, restart, numbered ascendancies, rune verification, weapon-only passives, swap attacks, read-only tree mismatch and signed calculator | Verified M3, M6, 0.1.1, 0.1.2 | separate opt-in live diagnostic, Squire data refused |
 | character-page | roster | snapshots/bookmark | console, migration | Verified M5 | local validated shortcut only |
 | Desktop response listener, log watcher, follow, sync-received | pob_handoff, pob_window, build_sync | account | no background login | Superseded | preserved local data |
-| builds | saved_builds | cli/characters | console | Verified M5 | explicit folder or assistant imports only |
+| builds | saved_builds | cli/characters | console | Verified M5 | explicit folder or profile imports only |
 | build-sync, sync | build_sync, store | snapshots | preview receipt, atomic Undo, console | Verified M3, M5 | local XML and build codes, no external app discovery |
 | market-open | trade_urls, trade.rs | src/trade | bounded share decoding and scope | Verified M2 | browser opening by player only |
 | market-status, market-refresh | market_cache | cache | conditional retry | Verified synthetic M4 | live economy categories require an operator relay |
@@ -43,7 +43,8 @@ The reference evidence column names the inspected working source or synthetic te
 | craft | crafting, recipes | craft | crafting, calculator | Verified M5 | limited to supported methods, unknown odds |
 | progress | progress, progress_sim, progress.lua | progression, engine/bridge.lua | progression, calculator | Verified M5 | bounded disposable plan |
 | migrate | store, build_sync, desktop, providers | migration | migration tests, original Python fixture | Verified synthetic M5 | real migration requires explicit request |
-| Windows distribution | Build-Desktop, package_desktop | release | Test-Portable, clean extraction under a restricted PATH | Verified local M6 | publication and production signing excluded |
+| Windows distribution | Build-Desktop, package_desktop | release | Test-Portable, Windows title and metadata, six files, clean extraction under a restricted PATH | Verified locally in 0.1.4 | publication and production signing excluded |
+| Existing Windows profiles | 0.1.3 builds, loot and preferences | storage, account/vault, migration | both launchers on synthetic default and custom homes, fake credential store | [Verified locally](PROGRESS.md#poe2-optimizer-014) | live account renewal excluded |
 
 ## Reference boundaries
 

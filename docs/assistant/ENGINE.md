@@ -61,7 +61,7 @@ The Rust host uses [mlua](https://docs.rs/mlua/latest/mlua/) with vendored LuaJI
 
 The source adapter is part of each signed pack. The filesystem and network restrictions are in the host. A source change preserving this protocol requires a new signed pack. A change to the host loader or verification key requires a new executable. The headless wrapper, PoB entry point, data tables, XML handling and import functions remain upstream inputs. The compatibility shim supplies a missing Incursion arm only if its ID and base are both absent.
 
-Local activation stages a content-addressed file under the assistant home, validates that exact content in a fresh worker, and durably writes a small selection with an atomic same-directory rename. A per-install file lock excludes overlapping installs. The old worker continues on its pinned revision. The application stores player builds separately. See [the build guide](BUILD.md) for reproduction. The release key, production distribution and live services are separate from synthetic verification.
+Local activation stages a content-addressed file under the data home, validates that exact content in a fresh worker, and durably writes a small selection with an atomic same-directory rename. A per-install file lock excludes overlapping installs. The old worker continues on its pinned revision. The application stores player builds separately. See [the build guide](BUILD.md) for reproduction. The release key, production distribution and live services are separate from synthetic verification.
 
 ## Host and calculator releases
 

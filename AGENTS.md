@@ -1,3 +1,11 @@
+# PoE2 Optimizer
+
+The canonical fork checkout is the `PoE2-optimizer` Git root on `main`. Start each parallel task on its own branch and Git worktree from a tested `main`. Use a separate Cargo target and synthetic data home. Never develop in the dormant private copy. Follow the [worktree, verification and upstream sync guide](docs/assistant/DEVELOPMENT.md).
+
+For the Windows application, also read [assistant/AGENTS.md](assistant/AGENTS.md). Keep player profiles, credential targets, independent signing keys and the exact signed inventory compatible. Keep keys, local migration records and packages out of Git. Ask before changing GitHub or pushing. Never force-push.
+
+The contribution rules below still apply to Path of Building 2. Its upstream target remains `dev`.
+
 # Contributing to Path of Building for Path of Exile 2
 
 ## Pull request authorship

@@ -4,7 +4,7 @@ The redesign brings PoB2's existing character workflow into the fork's Rust inte
 
 ## What the player sees
 
-**Upgrade Check → Add character → Sign in with Path of Exile** starts account linking. GGG handles authorization. The assistant receives the callback, lists PoE2 characters and lets the player choose one by name, league, class and level. Preview the first complete build before saving.
+**Upgrade Check → Add character → Sign in with Path of Exile** starts account linking. GGG handles authorization. PoE2 Optimizer receives the callback, lists PoE2 characters and lets the player choose one by name, league, class and level. Preview the first complete build before saving.
 
 After linking, **Sync character** refreshes the selected build in one action while authorization is valid. Show the last successful snapshot, any unresolved conflicts and one Undo action. If consent has expired, explain why reauthorization is needed. A saved build stays usable offline.
 
@@ -55,6 +55,8 @@ The [portable checks](DELIVERY.md#clean-install-and-upgrade-tests) combine a syn
 
 ## Desktop sign-in and preview in 0.1.1
 
+The switch to PoE2 Optimizer preserves the `PoE2 Assistant/GGG/` credential prefix and the profile-based lookup. Keep the same data home and Windows user when following the [first upgrade](DELIVERY.md#first-upgrade-from-poe2-assistant). Never export or rename a credential.
+
 Authorize once after upgrading from 0.1.0. Windows Credential Manager holds a generic credential for the current Windows user, app profile, public client, callback configuration and scope on this PC. Its contents are the renewable token, the account hash and the validated loopback address. Each new process starts without an access token. Opening the picker or choosing Sync renews the login on demand. In 0.1.1 local previews and CLI commands leave the saved desktop login alone. Sign out removes the record. The app never reads another PoB installation.
 
 An expired grant, invalid scope or changed subject ends the login. A transient connection failure preserves it for a later retry. The two empty profile locks serialize renewal and changes to the Windows credential. Each write checks the previously observed credential so another window cannot restore a stale grant. The UI warns when Windows storage is unavailable or GGG does not issue a renewal. No file fallback exists.
@@ -73,4 +75,4 @@ The bundled calculator permits a weapon-only ascendancy passive only if the tree
 
 If PoB2 drops passive allocations, the picker shows read-only equipment and skill names directly from GGG with a missing count. The partial result has no XML or calculated totals and cannot replace a saved snapshot. Check for an unallocated or reset tree in game and verify the installed calculator before trying again.
 
-For an explicitly requested diagnostic, run `pob2-optimizer.exe account-session --check-previews 3`. This is the one console mode that uses the saved desktop sign-in. It can renew the grant, fetches the roster and previews the first one to five characters in memory. It reports positions, elapsed time and fixed error categories only. No build is saved. Close other windows first so they don't retain an obsolete grant. Ordinary offline checks and automated tests never invoke this mode.
+For an explicitly requested diagnostic, run `poe2-optimizer.exe account-session --check-previews 3`. This is the one console mode that uses the saved desktop sign-in. It can renew the grant, fetches the roster and previews the first one to five characters in memory. It reports positions, elapsed time and fixed error categories only. No build is saved. Close other windows first so they don't retain an obsolete grant. Ordinary offline checks and automated tests never invoke this mode.

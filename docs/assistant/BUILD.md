@@ -1,6 +1,6 @@
-# Building PoE2 Assistant
+# Building PoE2 Optimizer
 
-Use Windows x64, Rust 1.100.0 for the x86_64-pc-windows-gnu host, MinGW-w64 GCC and windres. Set the toolchain directory on the build shell's PATH. Use a short build directory for Cargo on Windows. The desktop and its private calculator worker share an executable. Use the [delivery guide](DELIVERY.md) to generate the Windows ZIP with independent trust for application and calculator updates.
+Use Windows x64, Rust 1.100.0 for the x86_64-pc-windows-gnu host, MinGW-w64 GCC and windres. Set the toolchain directory on the build shell's PATH. Use a short build directory for Cargo on Windows. The desktop and its private calculator worker share `poe2-optimizer.exe`. The Rust library keeps its `pob2_optimizer` name. Use the [delivery guide](DELIVERY.md) to generate the Windows ZIP with independent trust for application and calculator updates.
 
 The [upstream instructions](../../CONTRIBUTING.md) cover the original PoB2 build and Lua tests. Run checks from the repository root. Select the native workspace with `--manifest-path assistant/Cargo.toml`. Keep all test data synthetic.
 
@@ -8,7 +8,7 @@ The [upstream instructions](../../CONTRIBUTING.md) cover the original PoB2 build
 
 ```powershell
 git status --short --branch
-git remote -v
+git remote
 git rev-parse HEAD
 git diff --check
 docker compose run --rm busted-tests
@@ -61,12 +61,12 @@ Measure from immediately before launching or calling to the complete table on st
 
 ## Engine builds and tests
 
-Use Rust 1.100.0 and Cargo.lock. On the GNU toolchain put the MinGW-w64 bin directory first and MSYS make on PATH. Use a fresh, private key directory outside the repository. The following generates local development trust. It does not publish or install a release. Keep the same key directory for compatible pack rebuilds. The player executable receives only the public verification key.
+Use Rust 1.100.0 and Cargo.lock. On the GNU toolchain put the MinGW-w64 bin directory first and MSYS make on PATH. Use a fresh, private key directory outside the repository. The following generates local development trust. It does not publish or install a release. Keep the same key directory for compatible pack rebuilds. The player executable receives only the public verification key. Existing maintainers should explicitly select their established development keys when testing a compatible update. A new directory creates new trust.
 
 ```powershell
 $env:PATH = "C:\msys64\mingw64\bin;C:\msys64\usr\bin;$env:PATH"
 $manifest = 'assistant/Cargo.toml'
-$keys = Join-Path $env:LOCALAPPDATA 'PoE2AssistantDevelopmentKeys'
+$keys = Join-Path $env:LOCALAPPDATA 'PoE2OptimizerDevelopmentKeys'
 $env:CARGO_TARGET_DIR = Join-Path $PWD 'assistant/target'
 if (!(Test-Path -LiteralPath $keys)) {
     cargo run --manifest-path $manifest --release --locked --example pack -- keygen $keys
@@ -75,7 +75,7 @@ $env:POB2_ENGINE_PUBLIC_KEY = (Get-Content -Raw -LiteralPath "$keys/public.hex")
 $bin = Join-Path $env:CARGO_TARGET_DIR release
 ./assistant/scripts/New-EnginePack.ps1 -KeyDirectory $keys -Output "$bin/baseline.pack"
 cargo build --manifest-path $manifest --locked --release
-& "$bin/pob2-optimizer.exe" --self-test
+& "$bin/poe2-optimizer.exe" --self-test
 cargo fmt --manifest-path $manifest --all --check
 cargo check --manifest-path $manifest --locked --all-targets
 cargo test --manifest-path $manifest --locked --workspace
@@ -94,7 +94,7 @@ $pack = './assistant/scripts/New-EnginePack.ps1'
 & $pack -KeyDirectory $keys -Source $newer -Version 0.28.0 -Revision e149e23ace8f0af29a50b385d0703c28b3b74701 -Output "$bin/0.28.0.pack"
 [IO.File]::WriteAllText("$bin/broken.lua",'function calculate() end')
 & $pack -KeyDirectory $keys -Version broken -Bridge "$bin/broken.lua" -Output "$bin/broken.pack"
-& "$bin/pob2-optimizer.exe" --engine-audit "$bin/0.27.0.pack" "$bin/0.28.0.pack" "$bin/broken.pack"
+& "$bin/poe2-optimizer.exe" --engine-audit "$bin/0.27.0.pack" "$bin/0.28.0.pack" "$bin/broken.pack"
 ```
 
 Use a dedicated development key for these tests. Never ship tests, the pack builder, the deliberately broken candidate or the key directory. Without a trusted public key an ordinary Cargo build can still run independent functionality. Engine operations fail closed.
@@ -106,7 +106,7 @@ With the release binary above, start the desktop without arguments. Select a lea
 For an isolated test from the root, use a unique home and only the supplied synthetic files.
 
 ```powershell
-$app = Join-Path $bin 'pob2-optimizer.exe'
+$app = Join-Path $bin 'poe2-optimizer.exe'
 $data = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 & $app --home $data quick-loot --league Practice --file assistant/fixtures/eight.json --record --offline --table
 & $app --home $data ql --league Practice --file assistant/fixtures/greatsword.txt --private
@@ -115,7 +115,7 @@ $data = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 & $app --home $data item assistant/fixtures/ring.txt --league Practice
 & $app --home $data loot-rules --type boots
 cargo build --manifest-path $manifest --locked --release --example quick_bench
-& "$bin/examples/quick_bench.exe" "$bin/pob2-optimizer.exe"
+& "$bin/examples/quick_bench.exe" "$bin/poe2-optimizer.exe"
 ```
 
 The ql shortcut defaults to brief recorded checks. The accompanying ql.ps1 uses chat output. Passing a file replaces the history request. Markdown and structured results preserve numeric sorting values and original units. The companion equipment sheet is saved only for explicit recording and excludes currency stacks. Quick-compare accepts two saved IDs and a league. Use --spent-ex only to explicitly report a crafting cost. No wallet mutation follows. Storage lives under LOCALAPPDATA/PoB2-optimizer/v1 or the chosen --home directory. A missing read-only database uses an in-memory schema.

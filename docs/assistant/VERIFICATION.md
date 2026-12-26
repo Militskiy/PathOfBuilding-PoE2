@@ -57,7 +57,7 @@ $env:POB2_TEST_CATALOG_HOME = $data
 cargo test --locked --offline --lib -- craft::planner desktop::crafting --nocapture --test-threads=1
 cargo test --locked --offline --test calculator -- --nocapture
 cargo run --locked --offline --release --example craft_bench
-cargo run --locked --offline --release --example quick_bench -- "$bin/pob2-optimizer.exe"
+cargo run --locked --offline --release --example quick_bench -- "$bin/poe2-optimizer.exe"
 ```
 
 - Import the three files in `fixtures/crafting`. The item level 73 Greatsword has five blocked tiers and keeps its 25% implicit. The level 82 version admits all six. Complete the scripted observations, including a failed opening and one charged replacement, then stay on the same sword. Verify no spend or mutation on an invalid observation, unknown rule, stale response, cancelled request or Undo.

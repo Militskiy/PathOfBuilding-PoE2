@@ -1,5 +1,15 @@
 # Implementation log
 
+## PoE2 Optimizer 0.1.4
+
+26 December 2026. Starting revision `06dcc0b8056b00db2b0fa3447b59b1b102a5627a`. Windows branding and binary target in `117dd3811ef235494a534c220919f430337bfd76`, signed package in `f544273744e4ca47535d3545fb714d62ae739920`. The library stays `pob2_optimizer`. The window title does not select a profile. This build has no eframe persistence feature and loads preferences from SQLite.
+
+- Windows x64, Rust 1.100.0 GNU. Formatting, locked all-target checks, Clippy with warnings denied and 153 regular tests passed before and after the rename. The signed calculator passed in debug and release, including a separate 150-calculation endurance run. Ten focused desktop and crafting checks produced 62 synthetic views. Reviewed all eight pages and representative narrow, scaled, consent and recovery views.
+- Tested the [first upgrade](DELIVERY.md#first-upgrade-from-poe2-assistant) with a rebuilt 0.1.3 and a fresh 0.1.4 extraction. Each launcher refused the other's signed filename. The default and explicit homes retained the build, loot, rules, SQLite application ID and schema. Read-only comparisons left the database byte-identical. Both versions read a subsequent preference edit. The fake credential store passed restart, rotation and stale-window checks.
+- [Portable tests](DELIVERY.md#clean-install-and-upgrade-tests) passed synthetic sync and all four isolated checks, including visible Windows titles, 0.1.4 to disposable 0.1.5 and back, calculator switching and rollback, interrupted activation and changed files. Both pinned calculator versions returned 71, 101 and 71 Life and Spark. The pack audit rejected malformed, untrusted, altered and incompatible inputs. The offline eight-drop cold medians over 25 trials were 98.75 ms before and 98.03 ms after.
+- Docker was unavailable. The [standalone Lua checks](BUILD.md#baseline-checks) reproduced the [same three order-dependent failures](#upstream-lua-checks-on-windows) in both runs. Each reported 1,345 successes with no errors. Separate processes passed all 93 item-tab, 46 skill-tab and 1,209 remaining cases on both revisions. The upstream engine and generated data stayed unchanged.
+- Only synthetic profiles and temporary signing keys were used. The optional Windows credential write test, live services, full external market catalog, production signing and public distribution were excluded. The [fork workflow](DEVELOPMENT.md) describes the local verification required alongside CI.
+
 ## 2026-12-25 · M0 · Baseline
 
 - Fork `Militskiy/PathOfBuilding-PoE2` at `c14083d742bdd069946ae201381389bbcf9848dd`. Its parent is upstream dev `cce19dded62c037ef570ebbcb7080dc18adb83cb`, checked with ls-remote. Local branch `assistant/native-desktop` from origin/dev. A clean sparse checkout at the same fork tip permits development during the full history download.
