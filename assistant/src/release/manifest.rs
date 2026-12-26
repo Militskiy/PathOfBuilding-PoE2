@@ -6,7 +6,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-pub const PROGRAM: &str = "pob2-optimizer.exe";
+pub const PROGRAM: &str = "poe2-optimizer.exe";
 pub const BASELINE: &str = "baseline.pack";
 pub const INDEX: &str = "release.p2";
 pub const MAGIC: &[u8; 8] = b"P2DIST01";

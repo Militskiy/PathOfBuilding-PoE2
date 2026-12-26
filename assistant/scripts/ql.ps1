@@ -7,9 +7,10 @@ param(
     [string] $DataFolder
 )
 $ErrorActionPreference='Stop'
-$program=Join-Path $PSScriptRoot 'pob2-optimizer.exe'
+$program=Join-Path $PSScriptRoot 'poe2-optimizer.exe'
 if (-not (Test-Path -LiteralPath $program)) {
-    $program=Join-Path $PSScriptRoot '..\target\release\pob2-optimizer.exe'
+    $target=if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $PSScriptRoot '..\target' }
+    $program=Join-Path $target 'release\poe2-optimizer.exe'
 }
 $options=@('quick-loot','--chat')
 if ($DataFolder) { $options+=@('--home',$DataFolder) }

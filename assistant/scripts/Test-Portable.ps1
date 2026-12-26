@@ -18,12 +18,12 @@ $root = Split-Path -Parent $assistant
 if ((Get-Location).Path -ne $root) { throw 'Run this test from the repository root.' }
 if ($CandidateDirectory -and !$AlternatePack) { throw 'The application rollback test needs -AlternatePack.' }
 $zip = Get-Item -LiteralPath $Archive
-if ($zip.Name -cnotmatch '^PoE2-Assistant-[0-9]+\.[0-9]+\.[0-9]+-windows-x64\.zip$' -or
+if ($zip.Name -cnotmatch '^PoE2-Optimizer-[0-9]+\.[0-9]+\.[0-9]+-windows-x64\.zip$' -or
     $zip.Length -gt 150MB -or $zip.Attributes -band [IO.FileAttributes]::ReparsePoint) {
     throw 'Select the original Windows ZIP.'
 }
 $limits = @{
-    'pob2-optimizer.exe'=96MB
+    'poe2-optimizer.exe'=96MB
     'baseline.pack'=32MB
     'release.p2'=16KB
     'LICENSE.md'=2MB
@@ -82,7 +82,12 @@ try {
         }
     } finally { $reader.Dispose() }
 } finally { $inputFile.Dispose() }
-Write-Host "Verified archive, six filenames, sizes and SHA-256 values. Extracted to $folder"
+$info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $folder 'poe2-optimizer.exe'))
+if ($info.ProductName -cne 'PoE2 Optimizer' -or $info.OriginalFilename -cne 'poe2-optimizer.exe' -or
+    $zip.Name -cne "PoE2-Optimizer-$($info.ProductVersion)-windows-x64.zip") {
+    throw 'Windows product metadata does not match the archive.'
+}
+Write-Host "Verified archive, Windows metadata, six filenames, sizes and SHA-256 values. Extracted to $folder"
 $save = @{}
 foreach ($name in 'PATH','POB2_ENGINE_PUBLIC_KEY','POB2_RELEASE_PUBLIC_KEY','POB2_TEST_RELEASE','POB2_TEST_ALTERNATE','POB2_TEST_CANDIDATE') {
     $save[$name] = [Environment]::GetEnvironmentVariable($name)

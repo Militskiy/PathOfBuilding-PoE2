@@ -58,11 +58,12 @@ fn no_replay_across_authorities_protocols_or_altered_inventory() {
 #[test]
 fn even_signed_manifest_cannot_write_arbitrary_paths_or_run_a_second_program() {
     let key = SigningKey::generate(&mut OsRng);
-    let invalid: [fn(&mut Manifest); 12] = [
+    let invalid: [fn(&mut Manifest); 13] = [
         |r| r.files[1].name = "../setup.exe".into(),
-        |r| r.files[2].name = "Pob2-OPTIMIZER.exe".into(),
+        |r| r.files[1].name = "pob2-optimizer.exe".into(), // Pre-rename launcher.
+        |r| r.files[2].name = "Poe2-OPTIMIZER.exe".into(),
         |r| r.files[3].name = "c:\\setup.dll".into(),
-        |r| r.files[1].name = "pob2-optimizer.exe:payload".into(),
+        |r| r.files[1].name = "poe2-optimizer.exe:payload".into(),
         |r| r.files[0].size = pack::MAX_PACK + 1,
         |r| r.files[1].size = usize::MAX,
         |r| r.files[4].size = 0,

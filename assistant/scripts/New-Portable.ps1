@@ -63,14 +63,14 @@ try {
     $bin=Join-Path $target 'release'
     $staging=Join-Path $target ('package-'+[Guid]::NewGuid().ToString('N'))
     [IO.Directory]::CreateDirectory($staging)|Out-Null
-    cargo build --manifest-path $manifest --locked --release --example pack --example release --bin pob2-optimizer
+    cargo build --manifest-path $manifest --locked --release --example pack --example release --bin poe2-optimizer
     if ($LASTEXITCODE){throw 'Release build failed.'}
     if ($Baseline){
         Copy-Item -LiteralPath $Baseline -Destination "$staging\baseline.pack"
     }else{
         & "$PSScriptRoot\New-EnginePack.ps1" -KeyDirectory $keys -Output "$staging\baseline.pack" -Cache $Cache
     }
-    Copy-Item -LiteralPath "$bin\pob2-optimizer.exe" -Destination $staging
+    Copy-Item -LiteralPath "$bin\poe2-optimizer.exe" -Destination $staging
     foreach($entry in @(@("$assistant\PORTABLE.txt",'README.txt'),@("$root\LICENSE.md",'LICENSE.md'))){
         $text=[IO.File]::ReadAllText($entry[0]).Replace([string][char]13,'')
         [IO.File]::WriteAllText((Join-Path $staging $entry[1]),$text,[Text.UTF8Encoding]::new($false))
@@ -79,7 +79,7 @@ try {
     $signed=& "$bin\examples\release.exe" $staging application $releaseKeys
     if ($LASTEXITCODE){throw 'Cannot sign this package.'}
     $index=$signed | ConvertFrom-Json
-    $files=@('LICENSE.md','README.txt','THIRD-PARTY.txt','baseline.pack','pob2-optimizer.exe','release.p2')
+    $files=@('LICENSE.md','README.txt','THIRD-PARTY.txt','baseline.pack','poe2-optimizer.exe','release.p2')
     if ((Get-ChildItem -LiteralPath $staging -Force).Count -ne $files.Count){throw 'Unexpected file in package.'}
     # The Windows TLS dependency contains the literal PEM guard names in an error.
     # Check for key material and for each actual signing seed in common encodings.
@@ -105,17 +105,22 @@ try {
         }
         "$((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant())  $name"
     }
-    $pe=& objdump -p "$staging\pob2-optimizer.exe"
+    $program=Join-Path $staging 'poe2-optimizer.exe'
+    $info=[Diagnostics.FileVersionInfo]::GetVersionInfo($program)
+    if ($info.ProductName -cne 'PoE2 Optimizer' -or $info.FileDescription -cne 'PoE2 Optimizer' -or
+        $info.OriginalFilename -cne 'poe2-optimizer.exe' -or $info.ProductVersion -cne $index.release.application -or
+        $info.FileVersion -cne $index.release.application){throw 'Windows metadata differs from the signed application.'}
+    $pe=& objdump -p $program
     if($LASTEXITCODE -or !($pe -match 'file format pei-x86-64')){throw 'Wrong executable format.'}
     $dll=@($pe|Select-String 'DLL Name:\s*(\S+)'|ForEach-Object {$_.Matches[0].Groups[1].Value.ToLowerInvariant()}|Sort-Object -Unique)
     if (!$dll.Count){throw 'No Windows imports found.'}
     foreach($name in $dll){
         if ($name -notmatch '^api-ms-win-' -and !(Test-Path -LiteralPath "$env:SystemRoot\System32\$name" -PathType Leaf)){throw "Unexpected runtime dependency $name."}
     }
-    $self=& "$staging\pob2-optimizer.exe" --self-test
+    $self=& $program --self-test
     if ($LASTEXITCODE -or (($self|ConvertFrom-Json).result.life -join ',') -ne '71,101,71'){throw 'The packaged calculator failed verification.'}
     [IO.Directory]::CreateDirectory($output)|Out-Null
-    $archive=Join-Path $output "PoE2-Assistant-$($index.release.application)-windows-x64.zip"
+    $archive=Join-Path $output "PoE2-Optimizer-$($index.release.application)-windows-x64.zip"
     $temporary="$archive.partial"
     $writer=[IO.Compression.ZipFile]::Open($temporary,[IO.Compression.ZipArchiveMode]::Create)
     try{

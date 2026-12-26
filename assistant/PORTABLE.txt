@@ -1,4 +1,4 @@
-PoE2 Assistant
+PoE2 Optimizer
 Windows x64  |  Local build of the Militskiy Path of Building 2 fork
 https://github.com/Militskiy/PathOfBuilding-PoE2
 
@@ -7,7 +7,7 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 GET STARTED
 
 Extract all six files together into a new writable directory. Run
-pob2-optimizer.exe. The program and its private calculator share one binary.
+poe2-optimizer.exe. The program and its private calculator share one binary.
 Leave baseline.pack beside it. Nothing needs to be installed in PoE2 or PoB.
 
 Choose your league in Quick Loot. Choose another league to type the exact name.
@@ -63,6 +63,13 @@ option to prevent it. The program installs no background service.
 
 UPDATES AND RECOVERY
 
+Moving from PoE2 Assistant (pob2-optimizer.exe) for the first time? Close it
+without signing out. Back up your data and keep the original installation.
+Verify the PoE2-Optimizer ZIP and extract it to a new folder. Start
+poe2-optimizer.exe with the same Windows account and data folder. Check your
+league, saved builds and preferences. The old launcher requires its signed
+filename. Never rename an executable or mix files from the two installations.
+
 Check for updates shows the installed calculator and application. This local
 build uses development verification keys and has no publishing service. Select
 a compatible signed pack or signed release folder, review it and choose Install.
@@ -74,17 +81,17 @@ Keep this local development build private. It is not a public release.
 
 DATA
 
-The assistant uses %LOCALAPPDATA%\PoB2-optimizer by default. Back up that folder
+The app uses %LOCALAPPDATA%\PoB2-optimizer by default. Back up that folder
 while the app is closed, including its v1 subdirectory. A different data home
 can be selected with --home. Legacy migration is opt-in. Never put account
 tokens, game credentials or personal saves in the application folder.
 
 Run these from PowerShell in the extracted folder.
 
-.\pob2-optimizer.exe --help
-.\pob2-optimizer.exe doctor
-.\pob2-optimizer.exe updates verify
-.\pob2-optimizer.exe --self-test
+.\poe2-optimizer.exe --help
+.\poe2-optimizer.exe doctor
+.\poe2-optimizer.exe updates verify
+.\poe2-optimizer.exe --self-test
 
 The calculator sample should report 71, 101 and 71 life. The verification
 command also checks the signed file inventory. Read LICENSE.md and

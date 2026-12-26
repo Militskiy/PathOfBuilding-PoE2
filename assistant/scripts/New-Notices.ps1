@@ -28,7 +28,7 @@ function Get-CrateDirectory([string]$Name){
     if ($p.Count -ne 1){throw "Review license selection for $Name"}
     return Split-Path -Parent $p[0].manifest_path
 }
-$parts.Add("PoE2 Assistant | Windows x64 | third-party notices")
+$parts.Add("PoE2 Optimizer | Windows x64 | third-party notices")
 $parts.Add("This product isn't affiliated with or endorsed by Grinding Gear Games in any way.")
 $parts.Add("The complete Path of Building Community license and bundled notices are in LICENSE.md. The fork uses its Lua calculation and import sources, plus an independent Rust interface.")
 $parts.Add("The Instant Buyout filter adapter includes work from Exiled Exchange 2, revision a025aebee21c7cda8076186806df482bba791204. No external overlay is required.")
@@ -39,7 +39,7 @@ $parts.Add("Worked prices and Greatsword examples are supplied scenarios, includ
 Add-NoticeFile 'RePoE and generated data' "$assistant\third_party\RePoE.LICENSE"
 Add-NoticeFile 'ExilePact2' "$assistant\third_party\ExilePact2.LICENSE"
 Add-NoticeFile 'POE2_HTC research source' "$assistant\third_party\POE2_HTC.LICENSE"
-$parts.Add("The desktop uses installed Windows fonts and the built-in epaint fallback fonts. Its artwork and icon were created for the assistant.")
+$parts.Add("The desktop uses installed Windows fonts and the built-in epaint fallback fonts. Its artwork and icon were created for this application.")
 $parts.Add("SQLite is embedded using libsqlite3-sys. SQLite source is dedicated to the public domain. See https://sqlite.org/copyright.html.")
 $parts.Add("The following list covers $($packages.Count) locked Cargo packages for the Windows target, including optional development and build dependencies. Where offered, use the Apache-2.0 option in place of GPL-2.0-only. Identical texts appear once with all relevant names.")
 Add-NoticeFile 'Exiled Exchange 2' "$assistant\third_party\Exiled-Exchange-2.LICENSE"
