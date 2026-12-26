@@ -2,10 +2,10 @@ use super::*;
 use p::{Goal, Intent, Rarity};
 
 pub(super) struct Choice {
-    family: String,
-    text: String,
-    search: String,
-    tiers: Vec<&'static p::Modifier>,
+    pub(super) family: String,
+    pub(super) text: String,
+    pub(super) search: String,
+    pub(super) tiers: Vec<&'static p::Modifier>,
 }
 pub(super) fn choices(item: &p::Item) -> Vec<Choice> {
     let mut list = Vec::<Choice>::new();

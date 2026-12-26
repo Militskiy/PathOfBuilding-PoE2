@@ -7,6 +7,7 @@ use crate::{
 };
 mod editor;
 mod guarantees;
+mod odds;
 mod supplies;
 #[cfg(test)]
 mod tests;
@@ -20,6 +21,7 @@ enum Tab {
     Review,
     Supplies,
     Track,
+    Exalt,
 }
 
 #[derive(Default)]
@@ -30,6 +32,7 @@ pub(super) struct Form {
     draft: editor::Draft,
     store: supplies::Editor,
     branch: usize,
+    exalt_ui: odds::Controls,
     journal: Arc<p::Journal>,
     tracker: tracker::Entry,
     assumption: Option<(String, u32, bool)>,
@@ -157,6 +160,7 @@ impl Assistant {
         state.branch = 0;
         if start.is_some() {
             state.store = Default::default();
+            state.exalt_ui = Default::default();
             state.journal = Default::default();
             state.tracker = Default::default();
             state.item = None;
@@ -231,7 +235,11 @@ impl Assistant {
             state.request = request;
             state.draft = Default::default();
             state.list = list;
-            state.tab = Tab::Targets;
+            state.tab = if state.raw == p::example("one-exalt") {
+                Tab::Exalt
+            } else {
+                Tab::Targets
+            };
         }
         match answer.report {
             Ok(report) => {
@@ -266,6 +274,7 @@ impl Assistant {
                 (Tab::Review, "Plan"),
                 (Tab::Supplies, "Materials"),
                 (Tab::Track, "Progress"),
+                (Tab::Exalt, "One Exalt"),
             ] {
                 let enabled = tab == Tab::Base || state.item.is_some();
                 let active = tab == state.tab;
@@ -314,6 +323,7 @@ impl Assistant {
                     }
                     Tab::Targets => state.target_panel(ui, &mut action),
                     Tab::Track=>state.track_panel(ui,&mut action,busy),
+                    Tab::Exalt=>state.exalt_panel(ui,&mut action),
                     Tab::Review => state.review_panel(ui, &mut action),
                     Tab::Supplies => state.supply_panel(ui, &self.league, &mut action),
                 }

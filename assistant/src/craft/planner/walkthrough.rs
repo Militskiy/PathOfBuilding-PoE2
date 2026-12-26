@@ -33,6 +33,7 @@ impl Trial {
                 ..Default::default()
             },
             resources: Resources::boots_example(L),
+            ..Default::default()
         };
         let r = analyze(
             dir.path(),
@@ -109,6 +110,13 @@ fn sword_six_tier_rehearsal_all_recovery_states() -> Result<()> {
     assert_eq!(t.r.progress.used[REPLACEMENT], 1);
     t.hit("flat")?;
     t.roll(Orb::Augmentation);
+    let add = t.r.odds.current.as_ref().unwrap();
+    assert_eq!(add.target.side, Side::Suffix);
+    assert!(
+        add.rows
+            .iter()
+            .all(|r| r.selected_rate().is_some_and(|p| p > 0.))
+    );
     t.record(Some(BAD_SUFFIX))?;
     assert!(matches!(
         t.op(),

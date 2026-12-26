@@ -6,12 +6,16 @@ mod goals;
 mod input;
 mod library;
 mod model;
+mod odds;
 mod progress;
 mod proof;
 mod recipe;
 mod record;
 mod report;
 mod rolls;
+mod weights;
+pub use odds::*;
+pub use weights::Evidence as WeightEvidence;
 mod route;
 pub use costs::*;
 pub use goals::*;
@@ -28,6 +32,8 @@ pub use report::*;
 pub use rolls::*;
 pub use route::*;
 
+#[cfg(test)]
+mod odds_tests;
 #[cfg(test)]
 mod proofs;
 #[cfg(test)]

@@ -22,6 +22,13 @@ pub struct PlanCraft {
     /// Opt in to conditional random instructions after the proof check.
     #[arg(long, conflicts_with = "request")]
     pub risk: bool,
+    /// Family ID or example alias to check in one Exalted Orb.
+    #[arg(long, conflicts_with = "request")]
+    pub family: Option<String>,
+    #[arg(long, conflicts_with = "request")]
+    pub tier: Option<u32>,
+    #[arg(long, value_enum, conflicts_with = "request")]
+    pub side: Option<crate::craft::Side>,
     /// Set explicit Life and 34% total Fire Resistance as the required goals.
     #[arg(long,conflicts_with_all=["request","preset"])]
     pub life: Option<u32>,
@@ -49,6 +56,12 @@ impl PlanCraft {
             };
             p::Request {
                 goals: self.life.map_or(goals, p::Goals::boots),
+                exalt: p::ExaltInput {
+                    family: self.family,
+                    tier: self.tier,
+                    side: self.side,
+                    ..Default::default()
+                },
                 strategy: p::Strategy {
                     risk: self.risk,
                     ..Default::default()

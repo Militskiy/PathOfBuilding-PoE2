@@ -33,6 +33,7 @@ pub struct Request {
     pub goals: Goals,
     pub resources: Resources,
     pub strategy: super::Strategy,
+    pub exalt: super::ExaltInput,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Report {
@@ -49,6 +50,7 @@ pub struct Report {
     pub finished: bool,
     pub proof: Proof,
     pub progress: super::Progress,
+    pub odds: super::OddsReport,
     pub methods: Vec<super::Recipe>,
     pub quotes: std::collections::BTreeMap<String, super::Quote>,
     pub pricing_warning: Option<String>,
@@ -105,6 +107,7 @@ impl Report {
         }
         self.proof_text(&mut out);
         self.progress_text(&mut out);
+        self.odds_text(&mut out);
         let _ = writeln!(
             out,
             "\nRules {} · PoB2 {} · item {}",
@@ -185,8 +188,10 @@ pub fn analyze_in(
         warnings.first(),
         cancel,
     )?;
+    let odds = super::odds::estimate(item, &effective, &progress, &book, warnings.first());
     cancel.check()?;
     Ok(Report {
+        odds,
         league: league.into(),
         item: item.clone(),
         fingerprint,
@@ -335,6 +340,60 @@ impl Report {
             );
             for x in &p.receipts {
                 let _ = writeln!(out, "- {} · {} · {}", x.title, x.result, x.bill.detail());
+            }
+        }
+    }
+}
+
+impl Report {
+    fn odds_text(&self, out: &mut String) {
+        if let Some(message) = &self.odds.error {
+            let _ = writeln!(out, "\nOdds unavailable · {message}");
+        }
+        if !self.odds.event.is_empty() {
+            let _ = writeln!(out, "\n{}", self.odds.event);
+        }
+        for (title, v) in [
+            ("Next operation estimates", &self.odds.current),
+            ("Check one Exalted Orb", &self.odds.exalt),
+        ] {
+            let Some(v) = v else { continue };
+            let _ = writeln!(
+                out,
+                "\n## {title}\n\n{} · ilvl {}",
+                v.target.label(),
+                v.level
+            );
+            if let Some(e) = &v.evidence {
+                let _ = writeln!(out, "\n{} [Primary]({})", e.note(), e.source);
+                if let Some(alt) = e.alternative {
+                    let _ = writeln!(out, "[Alternative]({alt})");
+                }
+            }
+            for row in &v.rows {
+                let _ = writeln!(
+                    out,
+                    "\n### {} · minimum level {} · {} eligible tiers\n\n{}\n\n{}",
+                    row.roll.name(),
+                    row.floor,
+                    row.entries.len(),
+                    row.label(),
+                    row.price.detail()
+                );
+                if let Some(m) = &row.mass {
+                    let _ = writeln!(
+                        out,
+                        "- Relative mass · pool {} · family {} · tier {}",
+                        m.pool, m.family, m.tier
+                    );
+                }
+                if let Some(accepted) = row.selected_rate() {
+                    let _ = writeln!(
+                        out,
+                        "- Any accepted modifier · {}",
+                        super::percent(Some(accepted))
+                    );
+                }
             }
         }
     }

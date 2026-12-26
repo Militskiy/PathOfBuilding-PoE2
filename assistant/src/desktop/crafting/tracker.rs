@@ -488,6 +488,12 @@ impl Form {
                         ui.colored_label(GOLD, step.bill.detail());
                     }
                     ui.label(&step.instruction);
+                    ui.colored_label(TEAL, &r.odds.event);
+                    if let Some(comp) = &r.odds.current {
+                        ui.collapsing("Compare grades and odds", |ui| {
+                            odds::compare(ui, comp, true)
+                        });
+                    }
                     ui.label(&step.check);
                     caption(ui, &step.miss);
                     if let Some(block) = &step.blocked {

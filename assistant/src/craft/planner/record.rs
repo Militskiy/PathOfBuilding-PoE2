@@ -379,6 +379,7 @@ impl Journal {
             item = paste;
         }
         request.strategy.reset_once();
+        request.exalt = Default::default();
         item.check_ready()?;
         request.goals.validate(&item)?;
         let mut next = self.clone();

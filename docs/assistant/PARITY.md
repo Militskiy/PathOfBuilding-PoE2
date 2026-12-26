@@ -62,3 +62,5 @@ The reference evidence column names the inspected working source or synthetic te
 Guaranteed planning uses a five-step bounded search, branch replay, visible roll conditions and the league exchange book. Pricing and reachability are separate. The boots and Iron Ring examples, patch invalidation, counterexamples and stock limits are covered. See [verified scope](CRAFTING.md#guaranteed-plans-and-materials).
 
 Interactive recovery is opt-in. The native Progress view uses confirmed local inputs, stop conditions, observable outcomes and undo. The CLI exposes the next operation with `plan-craft --risk`. Rehearsals have no journal entry point. The signed engine and primary account database are uninvolved in these transitions.
+
+One Exalt exposes primary, alternative and even-side-first estimates where available. Six complete profiles cover 206 catalog bases. Other ordinary pools retain eligibility and price evidence. Reveal, preview and numeric value distributions remain unverified. See [model notes](CRAFTING.md#check-one-exalted-orb).

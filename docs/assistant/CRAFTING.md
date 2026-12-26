@@ -60,6 +60,21 @@ Enter the actual result using its family and tier or paste the entire updated it
 
 This decision policy follows the pinned material text and the linked sources below. A working demonstration in a synthetic profile is evidence about the planner. It cannot establish the probability of a reveal or whether the game will offer a specific modifier.
 
+## Check one Exalted Orb
+
+Open **One Exalt** on a Rare item or choose the five-affix example. Select the stat, tier, item level and optional side-specific Omen. **Edit occupied affixes on a copy** lets you remove a non-fractured group from this comparison or add another tier. No hypothetical state changes your recorded item. For example, run `plan-craft --league Practice --example one-exalt --family speed --tier 1 --side suffix --format markdown` or leave the side unspecified for an ordinary addition.
+
+Each grade filters the ordinary pool by level, group conflicts and open sides. A [minimum modifier level](https://poe2db.tw/us/Minimum_Modifier_Level) normally removes all lower tiers. A family that would disappear keeps its best accessible member. The family probability is its relative mass divided by all eligible mass. The tier-on-use result divides the requested tier mass by all mass. The conditional result divides that same tier by just its family. A blocked family has no defined conditional probability. The optional sensitivity comparison first selects between two eligible sides equally, then applies their separate weights.
+
+The hand-reviewed input table in `assistant/data/crafting/weights.json` retains source family keys, ascending tier numbers starting at T1, their required levels, relative weights, flagged defaults and sensitivity overrides. Source IDs refer to Git blobs. Verify the following on every data change.
+
+- [Craft of Exile 2 via ExilePact2](https://github.com/S-Borkowski/ExilePact2/blob/main/apps/crafting-helper/data/weight-overrides.json), blob `5451802e9ef8b02775a42e5c471bcd03443c7b7f`, read 24 December 2026 for community data 1.0.1.1. Rechecked the entire supplied two-handed sword model against modifier identity, level, tier, side and estimate flags. The game catalog is 1.0.1.2.2. The checked tier lists agree. This cannot establish that hidden live weights are unchanged.
+- [POE2_HTC inferences](https://github.com/Dboire9/POE2_HTC/blob/main/docs/refresh-1.0.0-inferred-weights.md), blob `1628beb21df422e5f41186d5d6750b1fada4d948`. Checked each of the 161 two-handed sword entries. 37 differ from primary. Seven primary sword entries may have default weights.
+- The six complete matched profiles span 206 bases. These include one- and two-handed swords, Targes, Crest Shields, standard Tower Shields and the specific 203-tier three-defence body armour pool. Check all modifier tiers against a reference pool before enabling estimates. No weight comes from a game eligibility flag. Unmatched profiles show the eligible rows with unknown percentages. A probability for a tier alone says nothing about a particular value within its numeric range.
+- The example file `prices-2026-12-25.json` is the supplied historical snapshot for Conquerors of Wraeclast at 16:00 UTC. It has no bearing on the modifier probabilities.
+
+The synthetic five-affix Greatsword gives 81, 46 and 34 rows and primary denominators 59,675, 30,675 and 22,175. T1 speed has weight 100 each time. The ordinary family total is 5,300. See the worked percentages below.
+
 ## Original design and worked examples
 
 The following design describes the desired coverage and the original evidence. See the implementation notes above for the supported subset. Prices in examples are illustrative.
