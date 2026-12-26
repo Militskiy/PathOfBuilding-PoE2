@@ -19,6 +19,9 @@ pub struct PlanCraft {
     /// Use the illustrative 3/12/1/2 Ex boots table instead of cached quotes.
     #[arg(long, conflicts_with = "request")]
     pub example_prices: bool,
+    /// Opt in to conditional random instructions after the proof check.
+    #[arg(long, conflicts_with = "request")]
+    pub risk: bool,
     /// Set explicit Life and 34% total Fire Resistance as the required goals.
     #[arg(long,conflicts_with_all=["request","preset"])]
     pub life: Option<u32>,
@@ -46,6 +49,10 @@ impl PlanCraft {
             };
             p::Request {
                 goals: self.life.map_or(goals, p::Goals::boots),
+                strategy: p::Strategy {
+                    risk: self.risk,
+                    ..Default::default()
+                },
                 resources: if self.example_prices {
                     p::Resources::boots_example(&self.league)
                 } else {

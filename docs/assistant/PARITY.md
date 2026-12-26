@@ -60,3 +60,5 @@ The reference evidence column names the inspected working source or synthetic te
 | Equipment and targets | Native Crafting, Alt+8, plan-craft JSON and Markdown, four Plan craft entry points, exact or minimum values, item totals, Keep, Improve, May replace, reserved slots and rarity | Supplied Greatswords, Magic boots, rare equipment, ring, grouped hybrid, level thresholds, invalid flags, late responses, catalog and catalog-free profiles |
 
 Guaranteed planning uses a five-step bounded search, branch replay, visible roll conditions and the league exchange book. Pricing and reachability are separate. The boots and Iron Ring examples, patch invalidation, counterexamples and stock limits are covered. See [verified scope](CRAFTING.md#guaranteed-plans-and-materials).
+
+Interactive recovery is opt-in. The native Progress view uses confirmed local inputs, stop conditions, observable outcomes and undo. The CLI exposes the next operation with `plan-craft --risk`. Rehearsals have no journal entry point. The signed engine and primary account database are uninvolved in these transitions.

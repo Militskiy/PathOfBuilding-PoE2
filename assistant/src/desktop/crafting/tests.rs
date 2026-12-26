@@ -121,6 +121,7 @@ fn render_crafting() -> Result<()> {
         ("guarantee", "boots", 1320, 900, 1),
         ("materials", "boots", 1280, 828, 1),
         ("no-proof", "sword82", 960, 675, 1),
+        ("track", "sword82", 1380, 900, 1),
         ("compact", "boots", 724, 480, 1),
         ("dpi", "", 900, 660, 2),
     ] {
@@ -150,6 +151,12 @@ fn render_crafting() -> Result<()> {
                 finish(&ctx, &mut app);
             }
         }
+        if name == "track" {
+            app.craft.tab = Tab::Track;
+            app.craft.request.strategy.risk = true;
+            app.crafting_run(&ctx, None);
+            finish(&ctx, &mut app);
+        }
         let mut paint = || {
             let mut input = RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w as f32, h as f32))),
@@ -168,5 +175,54 @@ fn render_crafting() -> Result<()> {
         assert!(all.platform_output.commands.is_empty());
         render::raster(&ctx, all, w * dpi, h * dpi).save(root.join(format!("{name}.png")))?;
     }
+    Ok(())
+}
+
+#[test]
+fn observed_result_and_undo_cross_the_worker_boundary() -> Result<()> {
+    let ctx = Context::default();
+    let dir = tempfile::tempdir()?;
+    let mut app = fixture(&ctx, dir.path());
+    app.switch(&ctx, Page::Crafting);
+    app.crafting_run(
+        &ctx,
+        Some(Start::Json(p::example("sword82").into(), p::Goals::sword())),
+    );
+    finish(&ctx, &mut app);
+    assert!(app.craft.report.as_ref().unwrap().progress.next.is_none());
+    app.craft.request.strategy.risk = true;
+    app.crafting_run(&ctx, None);
+    finish(&ctx, &mut app);
+    let id = p::library().tier("Greatsword", "hybrid", 1)?.id.clone();
+    app.crafting_task(
+        &ctx,
+        None,
+        Some(Change::Record(Box::new(p::Observation {
+            modifier: Some(id),
+            rolls: Some(vec![75., 192.]),
+            confirmed: true,
+            acknowledge_cost: true,
+            ..Default::default()
+        }))),
+    );
+    finish(&ctx, &mut app);
+    assert_eq!(app.craft.tab, Tab::Track);
+    assert_eq!(app.craft.journal.len(), 1);
+    let current = app.craft.item.as_ref().unwrap();
+    assert!(current.line("hybrid").is_some());
+    assert_eq!(p::read_item(&app.craft.raw)?, *current);
+    app.crafting_task(&ctx, None, Some(Change::Undo));
+    finish(&ctx, &mut app);
+    assert_eq!(app.craft.item.as_ref().unwrap().rarity, p::Rarity::Normal);
+    assert!(app.craft.journal.is_empty());
+    assert!(
+        app.craft
+            .report
+            .as_ref()
+            .unwrap()
+            .progress
+            .receipts
+            .is_empty()
+    );
     Ok(())
 }

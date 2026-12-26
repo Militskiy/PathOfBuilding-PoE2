@@ -453,6 +453,9 @@ pub struct Bill {
 }
 impl Bill {
     pub fn detail(&self) -> String {
+        if self.shopping.ex.is_none() && self.consumed.ex.is_none() {
+            return format!("{} · see Materials for missing quotes", self.status.label());
+        }
         format!(
             "{} · consumption {} · buy {} · gold {}",
             self.status.label(),
@@ -462,6 +465,9 @@ impl Bill {
                 .map_or_else(|| "unknown".into(), |n| n.to_string())
         )
     }
+}
+pub(super) fn sum(a: f64, b: f64) -> Option<f64> {
+    decimal(a)?.checked_add(decimal(b)?)?.to_f64()
 }
 pub fn one(name: &str) -> Counts {
     [(name.into(), 1)].into()

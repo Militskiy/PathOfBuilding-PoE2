@@ -9,6 +9,7 @@ fn request(life: u32) -> Request {
     Request {
         goals: Goals::boots(life),
         resources: Resources::boots_example(LEAGUE),
+        ..Default::default()
     }
 }
 fn run(item: &Item, request: &Request) -> Result<Report> {

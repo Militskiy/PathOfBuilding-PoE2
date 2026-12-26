@@ -48,6 +48,18 @@ The example toggle isolates the illustrative table from the league cache. In the
 
 The [Body Essence table](https://poe2db.tw/us/Essence_of_the_Body), [Greater variant](https://poe2db.tw/us/Greater_Essence_of_the_Body), [Artificer's Orb](https://poe2db.tw/us/Artificers_Orb) and [Desert Rune](https://poe2db.tw/us/Desert_Rune) corroborate the worked example. Item and character level requirements serve different purposes. Check equip requirements after adding an augment.
 
+## Tracking a craft
+
+Use **Progress** after checking **Plan**. A proven route gives one next action. When no proof is available, check **Explore risky crafting** to see a conditional route. The CLI equivalent is `plan-craft --league Practice --example sword82 --risk --format markdown`. Choose the grade and, where applicable, the side. Review the material quantities, conditions and recovery branch first. Nothing in this page performs game actions.
+
+Enter the actual result using its family and tier or paste the entire updated item. Record exact numbers when thresholds distinguish outcomes. Confirm the materials actually used. Confirm a unique in-game selection separately for a targeted removal. A mismatch rejects the update without adding an expense. Rechecking prices recalculates the remaining budget without rewriting the previously confirmed entries. **Undo last input** restores the prior local step. It cannot reverse any game action. This history lives in memory for the current league and session. Use **Base item** to review the latest item JSON or end the session. Leaving the league or closing the app clears this session.
+
+- Only the failed opening of a fresh Normal base offers a separately charged replacement. Match the base, quality, sockets, implicit lines and item level. A missed Magic suffix uses Dextral Annulment if that is the only removable suffix. Then retry Augmentation on the same item. Regal promotion stays Rare.
+- Before a further addition, repair the recorded miss. Prefer the only removable line on its side. Otherwise check the uniquely lowest modifier **level**, excluding fractures. Whittling plus side-specific Erasure has simulator evidence only. Both need an in-game check. The replacement can use either open side. Stop on a tie. A Lock preview is optional and ordinary Annulment is allowed only after a unique safe preview. A bad preview stops the route. An optional Divine reroll requires permitted value changes and a complete item paste with unchanged modifier identities.
+- At four or five accepted fracturable lines, a fracture is optional. Verify that every value is acceptable. Record only the actual random lock. On eligible five-line weapons the last slot uses a Preserved Jawbone by default. Check the exact missing T1 at the Well of Souls. Echoes allows one new set of choices. Record the single marked line. Clear only a confirmed marked miss with Light. An unrecognised special line or ambiguous mark stops the route. Choose Exalted Orb for a separate ordinary-pool comparison.
+
+This decision policy follows the pinned material text and the linked sources below. A working demonstration in a synthetic profile is evidence about the planner. It cannot establish the probability of a reveal or whether the game will offer a specific modifier.
+
 ## Original design and worked examples
 
 The following design describes the desired coverage and the original evidence. See the implementation notes above for the supported subset. Prices in examples are illustrative.

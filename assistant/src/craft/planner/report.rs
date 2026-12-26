@@ -32,6 +32,7 @@ impl Cancel {
 pub struct Request {
     pub goals: Goals,
     pub resources: Resources,
+    pub strategy: super::Strategy,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Report {
@@ -47,6 +48,7 @@ pub struct Report {
     pub warnings: Vec<String>,
     pub finished: bool,
     pub proof: Proof,
+    pub progress: super::Progress,
     pub methods: Vec<super::Recipe>,
     pub quotes: std::collections::BTreeMap<String, super::Quote>,
     pub pricing_warning: Option<String>,
@@ -102,6 +104,7 @@ impl Report {
             let _ = writeln!(out, "- Review · {issue}");
         }
         self.proof_text(&mut out);
+        self.progress_text(&mut out);
         let _ = writeln!(
             out,
             "\nRules {} · PoB2 {} · item {}",
@@ -117,7 +120,28 @@ pub fn analyze(
     request: &Request,
     cancel: &Cancel,
 ) -> Result<Report> {
+    analyze_in(
+        home,
+        league,
+        item,
+        request,
+        cancel,
+        &super::Journal::default(),
+    )
+}
+pub fn analyze_in(
+    home: &Path,
+    league: &str,
+    item: &Item,
+    request: &Request,
+    cancel: &Cancel,
+    journal: &super::Journal,
+) -> Result<Report> {
     cancel.check()?;
+    ensure!(
+        journal.matches(item, league),
+        "A recorded session belongs to another item or league. Return to the recorded item first."
+    );
     crate::trade::league(league)?;
     item.validate()?;
     let goals = &request.goals;
@@ -131,14 +155,36 @@ pub fn analyze(
     let finished = conflicts.is_empty() && warnings.is_empty() && goals.met(item);
     let protected = goals.protected(item);
     let fingerprint = item.fingerprint();
+    let mut effective = request.clone();
+    effective.resources = journal.remaining(request);
     let book = Book::read(
         home,
         league,
-        &request.resources,
+        &effective.resources,
         crate::storage::now(),
         cancel,
     )?;
-    let proof = proof::prove(item, request, &book, &warnings, &conflicts, cancel)?;
+    let mut proof = proof::prove(item, &effective, &book, &warnings, &conflicts, cancel)?;
+    let pending = journal.state.phase != super::Phase::Work || journal.state.miss.is_some();
+    let finished = finished && !pending;
+    if pending && proof.selected.is_some() {
+        proof.status = super::Status::NoProof;
+        proof.selected = None;
+        proof.cheapest = false;
+        proof.alternatives.clear();
+        proof
+            .witness
+            .push("Resolve the current observed action before another plan.".into());
+    }
+    let progress = super::progress::plan(
+        item,
+        &effective,
+        &proof,
+        &book,
+        journal,
+        warnings.first(),
+        cancel,
+    )?;
     cancel.check()?;
     Ok(Report {
         league: league.into(),
@@ -153,6 +199,7 @@ pub fn analyze(
         warnings,
         finished,
         proof,
+        progress,
         methods: super::ingredients(item, goals),
         quotes: book.quotes,
         pricing_warning: book.warning,
@@ -248,6 +295,47 @@ impl Report {
                     .collect::<Vec<_>>()
                     .join(", ")
             );
+        }
+    }
+}
+
+impl Report {
+    fn progress_text(&self, out: &mut String) {
+        let p = &self.progress;
+        if let Some(step) = &p.next {
+            let _ = writeln!(out, "\n## Next operation · {}\n", step.title);
+            for (name, count) in &step.quantities {
+                let _ = writeln!(out, "- {count} × {name}");
+            }
+            let _ = writeln!(
+                out,
+                "\n{}\n\n{}\n\n{}\n\n{}\n",
+                step.instruction,
+                step.check,
+                step.miss,
+                step.bill.detail()
+            );
+            if let Some(s) = &step.blocked {
+                let _ = writeln!(out, "**Stop** · {s}");
+            }
+        } else if let Some(s) = &p.stop {
+            let _ = writeln!(out, "\n{s}");
+        }
+        if self.request.strategy.risk && !p.list.is_empty() {
+            out.push_str("\n## Conditional route\n\n");
+            for (i, s) in p.list.iter().enumerate() {
+                let _ = writeln!(out, "{}. {s}", i + 1);
+            }
+        }
+        if !p.receipts.is_empty() {
+            let _ = writeln!(
+                out,
+                "\n## Recorded materials\n\nUsed {} · purchases {}",
+                p.consumed, p.purchased
+            );
+            for x in &p.receipts {
+                let _ = writeln!(out, "- {} · {} · {}", x.title, x.result, x.bill.detail());
+            }
         }
     }
 }

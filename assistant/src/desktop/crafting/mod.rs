@@ -10,6 +10,7 @@ mod guarantees;
 mod supplies;
 #[cfg(test)]
 mod tests;
+mod tracker;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Tab {
@@ -18,6 +19,7 @@ enum Tab {
     Targets,
     Review,
     Supplies,
+    Track,
 }
 
 #[derive(Default)]
@@ -28,6 +30,8 @@ pub(super) struct Form {
     draft: editor::Draft,
     store: supplies::Editor,
     branch: usize,
+    journal: Arc<p::Journal>,
+    tracker: tracker::Entry,
     assumption: Option<(String, u32, bool)>,
     item: Option<p::Item>,
     request: p::Request,
@@ -37,6 +41,8 @@ pub(super) struct Form {
 }
 
 pub(super) struct Answer {
+    changed: Option<Arc<p::Journal>>,
+    previous: Option<Arc<p::Report>>,
     parsed: Option<(p::Item, String, p::Request, Vec<editor::Choice>)>,
     report: Result<Arc<p::Report>, String>,
 }
@@ -74,7 +80,13 @@ impl Start {
         Ok((item, raw, Default::default()))
     }
 }
+enum Change {
+    Undo,
+    Record(Box<p::Observation>),
+}
 enum Action {
+    Change(Change),
+    Reset,
     Import(Start),
     Update,
     Clear,
@@ -83,6 +95,13 @@ enum Action {
 
 impl Assistant {
     pub(super) fn plan_row(&mut self, ctx: &Context, row: &Row) {
+        if !self.craft.journal.is_empty() {
+            self.switch(ctx, Page::Crafting);
+            self.craft.tab = Tab::Track;
+            self.craft.problem =
+                Some("End the current crafting session before opening another item.".into());
+            return;
+        }
         let page = self.page;
         let copy = self.batch.as_deref().and_then(|(run, _)| {
             run.table
@@ -127,24 +146,33 @@ impl Assistant {
         }
     }
     fn crafting_run(&mut self, ctx: &Context, start: Option<Start>) {
+        self.crafting_task(ctx, start, None)
+    }
+    fn crafting_task(&mut self, ctx: &Context, start: Option<Start>, change: Option<Change>) {
         let league = self.league.clone();
         let state = &mut self.craft;
         state.problem = None;
-        state.report = None;
+        let previous = state.report.take().filter(|_| change.is_some());
+        state.tracker.reset_input();
         state.branch = 0;
         if start.is_some() {
             state.store = Default::default();
+            state.journal = Default::default();
+            state.tracker = Default::default();
             state.item = None;
             state.tab = Tab::Base;
             state.assumption = None;
         }
         let current = state.item.clone();
+        let journal = state.journal.clone();
         let request = state.request.clone();
         let cancel = p::Cancel::default();
         let ticket = cancel.clone();
         self.job(ctx, move |home| {
             let mut answer = Answer {
                 parsed: None,
+                changed: None,
+                previous: previous.clone(),
                 report: Err("Cancelled".into()),
             };
             let run = || -> Result<Arc<p::Report>> {
@@ -157,12 +185,37 @@ impl Assistant {
                         &home, &league, &item, &request, &cancel,
                     )?));
                 }
-                Ok(Arc::new(p::analyze(
+                if let Some(change) = change {
+                    let (result, journal) = match change {
+                        Change::Record(input) => p::advance(
+                            &home,
+                            previous
+                                .as_deref()
+                                .context("Review the item before recording")?,
+                            &journal,
+                            &input,
+                            &cancel,
+                        )?,
+                        Change::Undo => {
+                            let mut stored = (*journal).clone();
+                            let mut revised = request;
+                            let item = stored.undo(&mut revised)?;
+                            (
+                                p::analyze_in(&home, &league, &item, &revised, &cancel, &stored)?,
+                                stored,
+                            )
+                        }
+                    };
+                    answer.changed = Some(Arc::new(journal));
+                    return Ok(Arc::new(result));
+                }
+                Ok(Arc::new(p::analyze_in(
                     &home,
                     &league,
                     &current.context("Read the starting item first")?,
                     &request,
                     &cancel,
+                    &journal,
                 )?))
             };
             answer.report = run().map_err(|e| e.to_string());
@@ -182,12 +235,20 @@ impl Assistant {
         }
         match answer.report {
             Ok(report) => {
+                if let Some(journal) = answer.changed {
+                    state.journal = journal;
+                    state.item = Some(report.item.clone());
+                    state.request = report.request.clone();
+                    state.raw = report.item.as_json().unwrap_or_default();
+                    state.tracker = Default::default();
+                    state.tab = Tab::Track;
+                }
                 state.problem = None;
                 state.report = Some(report);
             }
             Err(error) => {
                 state.problem = Some(error);
-                state.report = None;
+                state.report = answer.previous;
             }
         }
     }
@@ -204,6 +265,7 @@ impl Assistant {
                 (Tab::Targets, "Targets"),
                 (Tab::Review, "Plan"),
                 (Tab::Supplies, "Materials"),
+                (Tab::Track, "Progress"),
             ] {
                 let enabled = tab == Tab::Base || state.item.is_some();
                 let active = tab == state.tab;
@@ -244,8 +306,14 @@ impl Assistant {
                     ui.colored_label(BAD, issue);
                 }
                 match state.tab {
+                    Tab::Base if !state.journal.is_empty()=>state.session_summary(ui,&mut action),
                     Tab::Base => state.base_panel(ui, busy, &mut action),
+                    Tab::Targets if !state.journal.is_empty()=>{
+                        caption(ui,"Targets and keepers are fixed while inputs are recorded. Undo the steps or end this session to start a new plan.");
+                        ui.add_enabled_ui(false,|ui|state.target_panel(ui,&mut action));
+                    }
                     Tab::Targets => state.target_panel(ui, &mut action),
+                    Tab::Track=>state.track_panel(ui,&mut action,busy),
                     Tab::Review => state.review_panel(ui, &mut action),
                     Tab::Supplies => state.supply_panel(ui, &self.league, &mut action),
                 }
@@ -253,6 +321,11 @@ impl Assistant {
                 reveal_focus(ui);
             });
         match action {
+            Some(Action::Change(change)) => self.crafting_task(parent.ctx(), None, Some(change)),
+            Some(Action::Reset) => {
+                self.invalidate();
+                self.craft = Form::default();
+            }
             Some(Action::Import(source)) => self.crafting_run(parent.ctx(), Some(source)),
             Some(Action::Update) => self.crafting_run(parent.ctx(), None),
             Some(Action::Cancel) => {

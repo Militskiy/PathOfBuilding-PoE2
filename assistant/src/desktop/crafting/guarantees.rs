@@ -144,6 +144,16 @@ impl Form {
                 ui.colored_label(AMBER, issue);
             }
             ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add(primary(if proof.selected.is_some() {
+                        "Record progress"
+                    } else {
+                        "Review risky route"
+                    }))
+                    .clicked()
+                {
+                    self.tab = Tab::Track;
+                }
                 if ui.button("Edit targets").clicked() {
                     self.tab = Tab::Targets
                 }
@@ -153,7 +163,8 @@ impl Form {
                 if ui.button("Recheck plan").clicked() {
                     *action = Some(Action::Update)
                 }
-                if r.item.base == "Rough Greaves"
+                if self.journal.is_empty()
+                    && r.item.base == "Rough Greaves"
                     && r.item.rarity == p::Rarity::Magic
                     && r.request.goals.targets.len() == 2
                     && r.request.goals.targets[0].family == p::alias("life")
