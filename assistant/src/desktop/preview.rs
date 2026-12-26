@@ -6,7 +6,7 @@ const PRACTICE: &str = "Conquerors of Wraeclast";
 const RING: &str = include_str!("../../fixtures/ring.txt");
 const SWORD: &str = include_str!("../../fixtures/greatsword.txt");
 const AT: i64 = 1_798_142_400;
-fn fixture(ctx: &Context, home: &Path) -> Assistant {
+pub(super) fn fixture(ctx: &Context, home: &Path) -> Assistant {
     let mut app = Assistant::empty(ctx, home.into());
     app.league = PRACTICE.to_owned();
     app.leagues.push(PRACTICE.to_owned());
@@ -65,6 +65,7 @@ fn fixture(ctx: &Context, home: &Path) -> Assistant {
     .unwrap();
     assert_eq!(result.table.len(), 7);
     app.table = Table::quick(&result, true);
+    app.batch = Some(Arc::new((result, Options::default())));
     app.elapsed = Duration::from_millis(12);
     app
 }
@@ -347,7 +348,7 @@ fn changing_owner_clears_formatted_output_and_details() {
     );
 }
 
-fn market_preview(app: &mut Assistant, screen: &str) {
+pub(super) fn market_preview(app: &mut Assistant, screen: &str) {
     use crate::{
         catalog,
         market::{
@@ -730,7 +731,7 @@ fn with_conflict(summary: &mut crate::snapshots::Summary) {
 }
 
 #[test]
-fn scaled_desktops_can_reach_all_seven_pages_and_selected_values_without_input_side_effects() {
+fn scaled_desktops_can_reach_all_eight_pages_and_selected_values_without_input_side_effects() {
     for page in Page::ALL {
         let ctx = Context::default();
         ctx.enable_accesskit();
@@ -739,6 +740,7 @@ fn scaled_desktops_can_reach_all_seven_pages_and_selected_values_without_input_s
         app.page = page;
         let control = match page {
             Page::Quick => "Check drops",
+            Page::Crafting => "Base item",
             Page::History => {
                 let db = storage::open(dir.path(), false).unwrap();
                 app.table = Table::history(&history::list(&db, PRACTICE, "", "", 100).unwrap(), AT);

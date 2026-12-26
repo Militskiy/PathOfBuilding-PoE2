@@ -1,0 +1,157 @@
+use super::*;
+use crate::desktop::preview::{fixture, frame, keyboard, market_preview};
+fn finish(ctx: &Context, app: &mut Assistant) {
+    let before = Instant::now();
+    while app.busy && before.elapsed().as_secs() < 10 {
+        std::thread::sleep(Duration::from_millis(4));
+        app.pump(ctx);
+    }
+    assert!(!app.busy, "planner did not finish");
+    assert!(app.craft.problem.is_none(), "{:?}", app.craft.problem);
+}
+
+#[test]
+fn copied_items_bare_bases_and_late_replies() -> Result<()> {
+    let ctx = Context::default();
+    let dir = tempfile::tempdir()?;
+    let mut app = fixture(&ctx, dir.path());
+    let row = app
+        .table
+        .rows
+        .iter()
+        .find(|r| r.extra_filter.starts_with("Greatsword "))
+        .unwrap()
+        .clone();
+    let original = history::get(
+        &storage::open(dir.path(), false)?,
+        &app.league,
+        "",
+        row.loot_id.unwrap(),
+        true,
+    )?
+    .item
+    .unwrap()
+    .raw;
+    for page in [Page::Quick, Page::History, Page::Upgrade] {
+        app.page = page;
+        app.plan_row(&ctx, &row);
+        finish(&ctx, &mut app);
+        let item = app.craft.item.as_ref().unwrap();
+        assert_eq!(item.base, "Greatsword");
+        assert_eq!(item.item_level, 73);
+        assert!(
+            app.craft
+                .report
+                .as_ref()
+                .is_some_and(|r| r.warnings.is_empty())
+        );
+    }
+    assert_eq!(
+        original,
+        history::get(
+            &storage::open(dir.path(), false)?,
+            &app.league,
+            "",
+            row.loot_id.unwrap(),
+            true
+        )?
+        .item
+        .unwrap()
+        .raw
+    );
+    market_preview(&mut app, "bases");
+    let bare = if app.market.catalog_missing {
+        // A price observation by itself cannot create a base row.
+        assert!(app.table.rows.is_empty());
+        let sword = &p::library().bases["Greatsword"];
+        Row {
+            market: Some(Box::new(Record::Base {
+                base: crate::catalog::Base {
+                    name: "Greatsword".into(),
+                    item_class: sword.class.clone(),
+                    drop_level: sword.drop_level,
+                },
+                item_level: 73,
+                quality: 0,
+                sockets: 0,
+                samples: vec![],
+            })),
+            ..Default::default()
+        }
+    } else {
+        app.table.rows.iter().find(|r|matches!(r.market.as_deref(),Some(Record::Base{base,..}) if base.name=="Greatsword")).context("Greatsword missing from indexed bases")?.clone()
+    };
+    app.plan_row(&ctx, &bare);
+    assert!(app.craft.item.is_none());
+    assert_eq!(
+        app.craft.assumption,
+        Some(("Greatsword".to_string(), 73, false))
+    );
+    app.crafting_run(&ctx, Some(Start::Assumed("Greatsword".into(), 82)));
+    let old = app.epoch;
+    app.invalidate();
+    assert!(app.craft.cancel.check().is_err() && app.epoch > old);
+    app.crafting_run(
+        &ctx,
+        Some(Start::Json(p::example("boots").into(), p::Goals::boots(80))),
+    );
+    finish(&ctx, &mut app);
+    assert_eq!(app.craft.item.as_ref().unwrap().base, "Rough Greaves");
+    keyboard(&ctx, &mut app, Key::Num8, Modifiers::ALT);
+    finish(&ctx, &mut app);
+    assert_eq!(app.page, Page::Crafting);
+    let mut out = frame(&ctx, &mut app, 724, 480, vec![]);
+    assert!(out.platform_output.commands.is_empty());
+    out.textures_delta.clear();
+    Ok(())
+}
+
+#[test]
+fn render_crafting() -> Result<()> {
+    let Some(dir) = std::env::var_os("POB2_CRAFT_PREVIEW") else {
+        return Ok(());
+    };
+    let root = PathBuf::from(dir);
+    std::fs::create_dir_all(&root)?;
+    for (name, which, w, h, dpi) in [
+        ("import", "", 1280, 828, 1),
+        ("sword", "sword73", 1280, 828, 1),
+        ("boots", "boots", 1450, 900, 1),
+        ("one", "one-exalt", 1250, 900, 1),
+        ("compact", "boots", 724, 480, 1),
+        ("dpi", "", 900, 660, 2),
+    ] {
+        let ctx = Context::default();
+        let home = tempfile::tempdir()?;
+        let mut app = fixture(&ctx, home.path());
+        app.switch(&ctx, Page::Crafting);
+        if !which.is_empty() {
+            app.crafting_run(
+                &ctx,
+                Some(Start::Json(
+                    p::example(which).into(),
+                    p::Goals::for_example(which),
+                )),
+            );
+            finish(&ctx, &mut app);
+        }
+        let mut paint = || {
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w as f32, h as f32))),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(dpi as f32);
+            ctx.run_ui(input, |ui| app.draw(ui))
+        };
+        let mut all = paint();
+        all.append(paint());
+        all.append(paint());
+        assert!(all.platform_output.commands.is_empty());
+        render::raster(&ctx, all, w * dpi, h * dpi).save(root.join(format!("{name}.png")))?;
+    }
+    Ok(())
+}

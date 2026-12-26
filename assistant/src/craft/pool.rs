@@ -70,7 +70,7 @@ pub fn endpoint(text: &str, high: bool) -> String {
         })
         .into_owned()
 }
-fn matches(template: &str, actual: &str) -> bool {
+pub(super) fn matches(template: &str, actual: &str) -> bool {
     let mut at = 0;
     let mut rest = actual;
     for caps in INTERVAL.captures_iter(template) {
@@ -92,7 +92,7 @@ fn matches(template: &str, actual: &str) -> bool {
     }
     rest == &template[at..]
 }
-fn blocks(item: &Item) -> Vec<(&'static str, String)> {
+pub(super) fn blocks(item: &Item) -> Vec<(&'static str, String)> {
     let mut result: Vec<(&str, String)> = vec![];
     if item.markers.is_empty() {
         return item

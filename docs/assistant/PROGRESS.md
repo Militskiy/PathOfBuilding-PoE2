@@ -309,3 +309,11 @@ The signed bridge now accepts own-class weapon-only ascendancy nodes in a specia
 **Gates.** Formatting, locked offline checks, all-target Clippy with warnings denied, 120 routine tests and the signed calculator harness passed. Further checks exercised a simulated sign-in, restart, save, one-action sync, rejected changes, sign-out, clean offline install, engine switch and recovery. Windows opened on a private desktop in 1.05 and 0.23 s. The first offline item took 95.59 ms. Application update from 0.1.0 took 4.58 s and rollback took 6.64 s including validation. Damaged selection, fallback and reinstallation left the synthetic database unchanged.
 
 The private ZIP lives alongside the extracted application under `assistant/dist/0.1.2`. SHA-256 `b8503949d039bc949711911ee020785fa538f9dd6bc1600a884a4ffee1b49901`. The two earlier builds remain intact.
+
+## Crafting editor · 26 December
+
+The eighth native page and `plan-craft` work from a checked item copy with a selected league. The earlier craft command and price browser stay available. The read-only reference, interactive prototype and three supplied fixtures underpin the tests. The generated index converts SQLite tier order before level filtering and records source digests. UI work stays on the cancellable worker. Leaving the page or changing an item invalidates its report.
+
+Verified all four entry points, no mutation of the stored drop, late replies, keyboard navigation, scaled pages and six synthetic offscreen states. The catalog-free case checks the empty price table and exercises a supplied base row. A separate run uses the installed index. Byte comparisons matched the supplied fixtures. Standalone debug CLI calls including process launch took 2,020 ms then 381–392 ms on this host. This measures neither a warm in-app edit nor release performance.
+
+Editor gate passed format, locked offline checks, all-target Clippy with warnings denied, 127 Rust tests, the signed calculator harness and eight focused checks with a real game catalog. Seven opt-in tests were skipped by the standard suite.

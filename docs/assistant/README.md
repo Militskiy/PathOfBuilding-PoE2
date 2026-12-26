@@ -2,7 +2,7 @@
 
 **PoE2 Assistant is the Rust interface for [our existing fork](https://github.com/Militskiy/PathOfBuilding-PoE2) of [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).** This branch builds a local Windows x64 package. It retains the fork's history, build files, Lua calculation and import modules and upstream update path. [Build, verify and recover the installation](DELIVERY.md). Live authorization and public distribution have separate prerequisites.
 
-Choose a league to check drops. Save the ones you want to compare. For a first offline comparison use **Upgrade Check → Add character → Preview offline sample**. When linked, **Sync character** refreshes a supported saved build in one action. The seven assistant screens use a subset of the fork's capabilities. The original tree editor, gem planner and full calculation views remain available for future work in the repository.
+Choose a league to check drops. Save the ones you want to compare. For a first offline comparison use **Upgrade Check → Add character → Preview offline sample**. When linked, **Sync character** refreshes a supported saved build in one action. The eight assistant screens use a subset of the fork's capabilities. The original tree editor, gem planner and full calculation views remain available for future work in the repository.
 
 See the [implementation log](PROGRESS.md), [capability inventory](PARITY.md) and [build notes](BUILD.md). The milestones below are acceptance criteria. The log distinguishes completed checks from the historical experiments.
 
@@ -15,7 +15,7 @@ See the [implementation log](PROGRESS.md), [capability inventory](PARITY.md) and
 - [Market setup](MARKET.md) explains offline samples, coverage, public sources and the optional economy relay.
 - [Planning commands](PLANNING.md) covers character analysis, stash review, gear, trade, crafting and progression.
 - [Migration and recovery](MIGRATION.md) covers opt-in imports into a separate data home.
-- [Future crafting proposal](CRAFTING.md) covers a separate planner after the seven-screen release.
+- [Crafting](CRAFTING.md) covers the league-only equipment planner, examples and evidence.
 - [Verification](VERIFICATION.md) defines the fixtures, data migration, performance checks and Windows release tests.
 
 ## Structure

@@ -1,4 +1,5 @@
 //! Windows front end. All I/O is dispatched away from egui's paint pass.
+mod crafting;
 mod dialogs;
 mod grid;
 mod market;
@@ -34,9 +35,10 @@ pub enum Page {
     Bases,
     Exchange,
     Cache,
+    Crafting,
 }
 impl Page {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Quick,
         Self::Upgrade,
         Self::History,
@@ -44,7 +46,10 @@ impl Page {
         Self::Bases,
         Self::Exchange,
         Self::Cache,
+        Self::Crafting,
     ];
+    // Put the editor with the workspace tools, preserve the original Alt+1–7 keys.
+    const NAV: [usize; 8] = [0, 1, 2, 7, 3, 4, 5, 6];
     fn is_market(self) -> bool {
         matches!(
             self,
@@ -63,6 +68,7 @@ impl Page {
             Self::Bases => "Crafting Bases",
             Self::Exchange => "Currency Exchange",
             Self::Cache => "Market Cache",
+            Self::Crafting => "Crafting",
         }
     }
     fn subtitle(self) -> &'static str {
@@ -74,6 +80,7 @@ impl Page {
             Self::Bases => "Find crafting bases by type and exact item level.",
             Self::Exchange => "Compare completed trades and two-sided quotes.",
             Self::Cache => "Review local coverage, sources and freshness.",
+            Self::Crafting => "Choose exact modifiers and plan the next step on a copy.",
         }
     }
 }
@@ -166,6 +173,7 @@ impl Form {
 enum Reply {
     Startup(Vec<String>),
     Upgrade(Box<upgrade::Answer>),
+    Crafting(Box<crafting::Answer>),
     Table(Table),
     Quick(Table, Arc<(loot::Run, Options)>, bool),
     Market(Box<market::Loaded>),
@@ -251,6 +259,7 @@ struct Assistant {
     elapsed: Duration,
     upgrade_ids: Vec<i64>,
     upgrade: upgrade::Form,
+    craft: crafting::Form,
     market: market::Market,
     market_sender: Sender<market::Message>,
     market_receiver: Receiver<market::Message>,
@@ -289,6 +298,7 @@ impl Assistant {
             elapsed: Duration::ZERO,
             upgrade_ids: vec![],
             upgrade: upgrade::Form::default(),
+            craft: Default::default(),
             market: Default::default(),
             market_sender,
             market_receiver,
@@ -307,6 +317,7 @@ impl Assistant {
         app
     }
     fn invalidate(&mut self) {
+        self.craft.cancel.cancel();
         self.epoch = self.epoch.wrapping_add(1);
         self.busy = false;
         self.notice = None;
@@ -354,6 +365,10 @@ impl Assistant {
         self.switch(ctx, self.page);
     }
     fn change_market(&mut self, ctx: &Context, league: String) {
+        if self.league != league {
+            self.craft.cancel.cancel();
+            self.craft = Default::default()
+        }
         self.market.clear();
         self.league = league;
         self.inspect_market(ctx);
@@ -420,6 +435,7 @@ impl Assistant {
                 Source::Recent(25),
             ),
             Page::Upgrade => self.load_characters(ctx),
+            Page::Crafting => self.crafting_resume(ctx),
             Page::History => self.job(ctx, move |home| {
                 let h = history::list(&storage::open(&home, false)?, &name, &owner, "", u32::MAX)?;
                 Ok(Reply::Table(Table::history(&h, storage::now())))
@@ -474,6 +490,7 @@ impl Assistant {
             self.busy = false;
             match msg.result {
                 Ok(Reply::Upgrade(message)) => self.upgrade_reply(ctx, *message),
+                Ok(Reply::Crafting(answer)) => self.crafting_reply(*answer),
                 Ok(Reply::Startup(choices)) => {
                     self.leagues = choices;
                     if let Some(first) = self.leagues.first().cloned() {
@@ -621,6 +638,7 @@ impl Assistant {
             Key::Num5,
             Key::Num6,
             Key::Num7,
+            Key::Num8,
         ];
         if let Some(i) = ctx.input_mut(|input| {
             digits

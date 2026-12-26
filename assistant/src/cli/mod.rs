@@ -1,5 +1,6 @@
 //! Console dispatch is also exercised in-process by the offline benchmark.
 mod characters;
+mod crafting;
 mod drops;
 mod market;
 mod plans;
@@ -82,6 +83,8 @@ pub enum Command {
     GearCheck(characters::Check),
     /// Compare one addition with current gear, owned copies and original asks.
     Craft(Box<plans::Craft>),
+    /// Check a local item and targets for the Crafting page.
+    PlanCraft(Box<crafting::PlanCraft>),
     /// Order changes by requirements and budget on disposable builds.
     Progress(Box<plans::Progress>),
     /// Check English copies once, with no calculator or login.
@@ -191,6 +194,7 @@ impl Cli {
             Command::Migrate(args) => json_text(&args.run(&home)?),
             Command::GearCheck(args) => args.call(&home, at),
             Command::Craft(args) => args.call(&home, at),
+            Command::PlanCraft(args) => args.call(&home),
             Command::Progress(args) => args.call(&home, at),
             Command::Loot(args) => args.call(&home, &mut WindowsHistory, at, after),
             Command::QuickLoot(args) => {

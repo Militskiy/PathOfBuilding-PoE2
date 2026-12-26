@@ -1,0 +1,15 @@
+{
+  "base": "Greatsword",
+  "itemLevel": 82,
+  "rarity": "Rare",
+  "prefixes": {
+    "phys": "T1",
+    "hybrid": "T1",
+    "flat": "T1"
+  },
+  "suffixes": {
+    "melee": "T1",
+    "crit": "T1"
+  },
+  "socket": "none"
+}

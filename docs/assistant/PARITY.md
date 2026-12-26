@@ -52,3 +52,9 @@ The reference evidence column names the inspected working source or synthetic te
 - Companion formats include desktop-skills.json, loot-rules.json, character-list.json, rates snapshots and league-scoped loot-prices observations including broader and exchange records. Do not copy application configuration, credentials or runtime settings.
 - Synthetic inputs inspected include the two-set Blade of Night Ranger, Trial Band, Demo offers, weights and progression options. Normative UI references are the original synthetic Quick Loot, Upgrade Check, stale Market Cache, Headhunter and Currency Exchange previews.
 - Retain the full upstream MIT and third-party notices, LuaJIT and Lua notices, and the Exiled Exchange 2 MIT attribution (Alexander Drozdov, source revision a025aebee21c7cda8076186806df482bba791204). Use only the supplied original desktop artwork. Load installed Windows fonts at runtime. Inventory locked dependencies again for the release.
+
+## Additional native Crafting milestone
+
+| Scope | Implementation | Verification |
+| --- | --- | --- |
+| Equipment and targets | Native Crafting, Alt+8, plan-craft JSON and Markdown, four Plan craft entry points, exact or minimum values, item totals, Keep, Improve, May replace, reserved slots and rarity | Supplied Greatswords, Magic boots, rare equipment, ring, grouped hybrid, level thresholds, invalid flags, late responses, catalog and catalog-free profiles |

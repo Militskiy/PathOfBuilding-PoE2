@@ -1,0 +1,274 @@
+//! The planner is independent of the current character and the trade browser.
+//! Load the catalog, parse, search and reprice on the app's cancellable worker.
+use super::{theme::*, *};
+use crate::{
+    craft::{Side, planner as p},
+    market::browse::Record,
+};
+mod editor;
+#[cfg(test)]
+mod tests;
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Tab {
+    #[default]
+    Base,
+    Targets,
+    Review,
+}
+
+#[derive(Default)]
+pub(super) struct Form {
+    pub(super) cancel: p::Cancel,
+    tab: Tab,
+    raw: String,
+    draft: editor::Draft,
+    assumption: Option<(String, u32, bool)>,
+    item: Option<p::Item>,
+    request: p::Request,
+    report: Option<Arc<p::Report>>,
+    problem: Option<String>,
+    list: Vec<editor::Choice>,
+}
+
+pub(super) struct Answer {
+    parsed: Option<(p::Item, String, p::Request, Vec<editor::Choice>)>,
+    report: Result<Arc<p::Report>, String>,
+}
+enum Start {
+    Json(String, p::Goals),
+    Copy(String),
+    Stored { owner: String, id: i64 },
+    Assumed(String, u32),
+}
+impl Start {
+    fn parse(self, home: &std::path::Path, league: &str) -> Result<(p::Item, String, p::Request)> {
+        let item = match self {
+            Self::Json(raw, goals) => return Ok((p::read_item(&raw)?, raw, p::Request { goals })),
+            Self::Copy(raw) => p::item_from_copy(&raw)?,
+            Self::Stored { owner, id } => {
+                let d = history::get(&storage::open(home, false)?, league, &owner, id, true)?;
+                p::item_from_copy(
+                    &d.item
+                        .context("This drop has no item copy. Paste one item in Crafting.")?
+                        .raw,
+                )?
+            }
+            Self::Assumed(name, ilvl) => p::normal(&name, ilvl)?,
+        };
+        let raw = item.as_json()?;
+        Ok((item, raw, Default::default()))
+    }
+}
+enum Action {
+    Import(Start),
+    Update,
+    Clear,
+    Cancel,
+}
+
+impl Assistant {
+    pub(super) fn plan_row(&mut self, ctx: &Context, row: &Row) {
+        let page = self.page;
+        let copy = self.batch.as_deref().and_then(|(run, _)| {
+            run.table
+                .iter()
+                .find(|d| {
+                    if row.loot_id.is_some() {
+                        d.loot_id == row.loot_id
+                    } else {
+                        d.fingerprint == row.id
+                    }
+                })
+                .and_then(|d| d.item.as_ref())
+                .map(|i| i.raw.clone())
+        });
+        let owner = if page == Page::Upgrade {
+            self.upgrade.name.clone()
+        } else {
+            self.form.owner.clone()
+        };
+        self.craft.cancel.cancel();
+        self.craft = Form::default();
+        self.switch(ctx, Page::Crafting);
+        if let Some(Record::Base {
+            base, item_level, ..
+        }) = row.market.as_deref()
+        {
+            self.craft.assumption = Some((base.name.clone(), *item_level, false));
+        } else if page == Page::Quick
+            && let Some(raw) = copy
+        {
+            self.crafting_run(ctx, Some(Start::Copy(raw)));
+        } else if let Some(id) = row.loot_id {
+            self.crafting_run(ctx, Some(Start::Stored { owner, id }));
+        } else {
+            self.craft.problem =
+                Some("This row has no complete equipment copy. Paste one item below.".into())
+        }
+    }
+    pub(super) fn crafting_resume(&mut self, ctx: &Context) {
+        if self.craft.item.is_some() {
+            self.crafting_run(ctx, None)
+        }
+    }
+    fn crafting_run(&mut self, ctx: &Context, start: Option<Start>) {
+        let league = self.league.clone();
+        let state = &mut self.craft;
+        state.problem = None;
+        state.report = None;
+        if start.is_some() {
+            state.item = None;
+            state.tab = Tab::Base;
+            state.assumption = None;
+        }
+        let current = state.item.clone();
+        let request = state.request.clone();
+        let cancel = p::Cancel::default();
+        let ticket = cancel.clone();
+        self.job(ctx, move |home| {
+            let mut answer = Answer {
+                parsed: None,
+                report: Err("Cancelled".into()),
+            };
+            let run = || -> Result<Arc<p::Report>> {
+                cancel.check()?;
+                if let Some(source) = start {
+                    let (item, raw, request) = source.parse(&home, &league)?;
+                    let choices = editor::choices(&item);
+                    answer.parsed = Some((item.clone(), raw, request.clone(), choices));
+                    return Ok(Arc::new(p::analyze(
+                        &home, &league, &item, &request, &cancel,
+                    )?));
+                }
+                Ok(Arc::new(p::analyze(
+                    &home,
+                    &league,
+                    &current.context("Read the starting item first")?,
+                    &request,
+                    &cancel,
+                )?))
+            };
+            answer.report = run().map_err(|e| e.to_string());
+            Ok(Reply::Crafting(Box::new(answer)))
+        });
+        self.craft.cancel = ticket;
+    }
+    pub(super) fn crafting_reply(&mut self, answer: Answer) {
+        let state = &mut self.craft;
+        if let Some((item, raw, request, list)) = answer.parsed {
+            state.item = Some(item);
+            state.raw = raw;
+            state.request = request;
+            state.draft = Default::default();
+            state.list = list;
+            state.tab = Tab::Targets;
+        }
+        match answer.report {
+            Ok(report) => {
+                state.problem = None;
+                state.report = Some(report);
+            }
+            Err(error) => {
+                state.problem = Some(error);
+                state.report = None;
+            }
+        }
+    }
+    pub(super) fn crafting_page(&mut self, parent: &mut Ui, area: Rect) {
+        let mut ui = parent.new_child(UiBuilder::new().id_salt("crafting-page").max_rect(area));
+        ui.set_clip_rect(parent.clip_rect().intersect(area));
+        ui.spacing_mut().item_spacing = vec2(9., 9.);
+        let mut action = None;
+        let busy = self.busy;
+        let state = &mut self.craft;
+        ui.horizontal_wrapped(|ui| {
+            for (tab, label) in [
+                (Tab::Base, "Base item"),
+                (Tab::Targets, "Targets"),
+                (Tab::Review, "Review"),
+            ] {
+                let enabled = tab == Tab::Base || state.item.is_some();
+                let active = tab == state.tab;
+                let b = Button::new(RichText::new(label).font(strong(14.)).color(if active {
+                    GOLD
+                } else {
+                    TEXT
+                }))
+                .fill(if active { rgb(56, 44, 31) } else { PANEL })
+                .stroke(Stroke::new(1., if active { BRASS } else { LINE }))
+                .min_size(vec2(86., 32.));
+                let response = ui.add_enabled(enabled, b);
+                identify(&response, label);
+                if response.clicked() {
+                    state.tab = tab;
+                }
+            }
+            if busy {
+                ui.spinner();
+                if ui.button("Cancel").clicked() {
+                    action = Some(Action::Cancel)
+                }
+            } else if let Some(r) = &state.report {
+                let done = r.eligibility.iter().filter(|e| e.met).count();
+                ui.colored_label(
+                    if r.conflicts.is_empty() { TEAL } else { AMBER },
+                    format!("{done} / {} targets met", r.eligibility.len()),
+                );
+            }
+        });
+        ui.separator();
+        ScrollArea::vertical()
+            .id_salt(("craft-scroll", state.tab))
+            .auto_shrink([false, false])
+            .show(&mut ui, |ui| {
+                ui.set_width(ui.available_width());
+                if let Some(issue) = &state.problem {
+                    ui.colored_label(BAD, issue);
+                }
+                match state.tab {
+                    Tab::Base => state.base_panel(ui, busy, &mut action),
+                    Tab::Targets => state.target_panel(ui, &mut action),
+                    Tab::Review => state.review_panel(ui),
+                }
+                ui.add_space(12.);
+                reveal_focus(ui);
+            });
+        match action {
+            Some(Action::Import(source)) => self.crafting_run(parent.ctx(), Some(source)),
+            Some(Action::Update) => self.crafting_run(parent.ctx(), None),
+            Some(Action::Cancel) => {
+                self.invalidate();
+                self.craft.report = None;
+                self.craft.problem = Some("Cancelled. No result or expense was recorded.".into());
+            }
+            Some(Action::Clear) => {
+                self.invalidate();
+                self.craft.item = None;
+                self.craft.report = None;
+                self.craft.problem = None;
+                self.craft.request = Default::default();
+            }
+            None => (),
+        }
+    }
+}
+
+fn section(ui: &mut Ui, title: &str, draw: impl FnOnce(&mut Ui)) {
+    Frame::new()
+        .fill(PANEL)
+        .stroke(Stroke::new(1., LINE))
+        .corner_radius(6)
+        .inner_margin(16)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(title).font(serif(21.)).color(PAPER));
+            draw(ui)
+        });
+}
+fn caption(ui: &mut Ui, text: impl Into<String>) {
+    ui.label(RichText::new(text).font(body(13.)).color(MUTED));
+}
+fn mark(ui: &mut Ui, text: impl Into<String>) {
+    ui.label(RichText::new(text).font(strong(12.)).color(GOLD));
+}

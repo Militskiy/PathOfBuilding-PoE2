@@ -2,6 +2,7 @@
 //! of the same XML. The only possible operation on the stash is a read.
 mod alternatives;
 mod opportunity;
+pub mod planner;
 mod pool;
 pub use opportunity::{Prospect, assess};
 pub use pool::base;
@@ -26,12 +27,37 @@ use std::path::PathBuf;
 use terms::Costs;
 use trials::Outcome;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
 pub enum Side {
     Prefix,
     Suffix,
 }
 impl Side {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Prefix => "Prefix",
+            Self::Suffix => "Suffix",
+        }
+    }
+    pub fn other(self) -> Self {
+        match self {
+            Self::Prefix => Self::Suffix,
+            Self::Suffix => Self::Prefix,
+        }
+    }
     fn name(self) -> &'static str {
         match self {
             Self::Prefix => "Omen of Sinistral Exaltation",

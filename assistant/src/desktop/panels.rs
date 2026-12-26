@@ -171,6 +171,10 @@ impl Assistant {
             self.no_league(ui, rect(x, y, width, (s.bottom() - y - pad).max(100.)));
             return;
         }
+        if self.page == Page::Crafting {
+            self.crafting_page(ui, rect(x, y, width, (s.bottom() - y - pad).max(100.)));
+            return;
+        }
         let size = match self.page {
             Page::Quick
                 if matches!(self.form.feed, Feed::File | Feed::Batch | Feed::Last)
@@ -216,9 +220,10 @@ impl Assistant {
         );
         diamond(&p, pos2(r.center().x, y + 95.), 3.8, BRASS, GOLD);
         let mut row = y + 117.;
-        for (i, page) in Page::ALL.into_iter().enumerate() {
-            if i == 0 || i == 3 {
-                if i == 3 {
+        for (i, key) in Page::NAV.into_iter().enumerate() {
+            let page = Page::ALL[key];
+            if i == 0 || i == 4 {
+                if i == 4 {
                     row += if compact { 12. } else { 23. };
                 }
                 label(
@@ -234,11 +239,11 @@ impl Assistant {
                 x + 11.,
                 row,
                 r.width() - 22.,
-                if compact { 37. } else { 42. },
+                ((r.height() - 354.) / 8. - 4.).clamp(31., 42.),
             );
             let response = click(ui, area, ("navigation", page));
             response.widget_info(|| WidgetInfo::labeled(Role::Button, true, page.title()));
-            let response = response.on_hover_text(format!("{}  ·  Alt+{}", page.title(), i + 1));
+            let response = response.on_hover_text(format!("{}  ·  Alt+{}", page.title(), key + 1));
             let selected = self.page == page;
             let hover = response.hovered() || response.has_focus();
             if selected {
@@ -593,11 +598,12 @@ impl Assistant {
         line(&p, r.right_top(), r.right_bottom(), rgb(69, 57, 42));
         let x = r.center().x;
         crest(&p, pos2(x, r.top() + 23.), 0.82);
-        let step = ((r.height() - 144.) / 7.).min(60.);
+        let step = ((r.height() - 144.) / Page::ALL.len() as f32).min(60.);
         let labels = [
-            "Quick", "Upgrade", "History", "Uniques", "Bases", "Exchange", "Cache",
+            "Quick", "Upgrade", "History", "Crafting", "Uniques", "Bases", "Exchange", "Cache",
         ];
-        for (i, page) in Page::ALL.into_iter().enumerate() {
+        for (i, key) in Page::NAV.into_iter().enumerate() {
+            let page = Page::ALL[key];
             let area = rect(
                 r.left() + 4.,
                 r.top() + 46. + step * i as f32,
@@ -637,7 +643,7 @@ impl Assistant {
                 fg,
             );
             if response
-                .on_hover_text(format!("{}  ·  Alt+{}", page.title(), i + 1))
+                .on_hover_text(format!("{}  ·  Alt+{}", page.title(), key + 1))
                 .clicked()
             {
                 self.switch(ui.ctx(), page)

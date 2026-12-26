@@ -78,6 +78,7 @@ impl Assistant {
         let Some(row) = self.row.clone() else { return };
         let mut url = None;
         let mut save = false;
+        let mut craft = false;
         let close = modal(
             ctx,
             Id::unique("item-details"),
@@ -89,6 +90,15 @@ impl Assistant {
                         .font(serif(20.))
                         .color(PAPER),
                 );
+                if matches!(
+                    self.page,
+                    Page::Bases | Page::History | Page::Quick | Page::Upgrade
+                ) {
+                    craft = ui
+                        .add_enabled(!self.busy, primary("Plan craft"))
+                        .on_hover_text("Open a copy on the Crafting page")
+                        .clicked();
+                }
                 ui.add(Label::new(&row.detail).selectable(true));
                 for note in &row.warnings {
                     ui.colored_label(AMBER, note);
@@ -166,6 +176,10 @@ impl Assistant {
         if close {
             self.row = None;
             self.sample = None;
+            return;
+        }
+        if craft {
+            self.plan_row(ctx, &row);
             return;
         }
         if let Some(link) = url {
