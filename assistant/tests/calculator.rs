@@ -27,6 +27,7 @@ fn main() -> Result<()> {
         return Ok(());
     };
     let mut worker = Worker::spawn(Path::new(&path))?;
+    character_classes(&mut worker)?;
     discovery(&mut worker)?;
     progression(&mut worker)?;
     sync(&mut worker, Path::new(&path))?;
@@ -37,6 +38,74 @@ fn main() -> Result<()> {
     crafting(&mut worker)?;
     println!(
         "Passed complete character import, same-level update, duplicate, invalid inputs, stale reply and Undo"
+    );
+    Ok(())
+}
+fn character_classes(worker: &mut Worker) -> Result<()> {
+    let mut data: Value = serde_json::from_str(include_str!("../fixtures/character.json"))?;
+    data["realm"] = json!("pc");
+    data["passives"]["hashes"] = json!([]);
+    for id in ["Monk1", "Shadow2", "Duelist1"] {
+        data["class"] = json!(id);
+        let member = Member::parse(&hash("test-account"), &data)?;
+        let preview = snapshots::synthetic(&member, json!({"character":data}), None, worker)?;
+        let doc = build::parse(&preview.body.xml)?;
+        assert_eq!(
+            build::attr(build::active_tree(&doc)?, "ascendancyInternalId"),
+            Some(id)
+        );
+    }
+    data["passives"]
+        .as_object_mut()
+        .unwrap()
+        .remove("quest_stats");
+    data["equipment"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("frameType");
+    data["equipment"][0]["frameTypeId"] = json!("Rare");
+    for id in ["Mercenary", "Shadow"] {
+        data["class"] = json!(id);
+        let member = Member::parse(&hash("test-account"), &data)?;
+        let preview = snapshots::synthetic(&member, json!({"character":data}), None, worker)?;
+        assert!(preview.body.warnings.iter().any(|w| w.contains("quest")));
+        assert_eq!(
+            preview.body.totals.as_ref().unwrap().class.as_deref(),
+            Some(id)
+        );
+    }
+    // A weapon's default attack has no independent gem level. Only the
+    // calculator knows which attacks this weapon pair actually grants.
+    let member = Member::parse(&hash("test-account"), &data)?;
+    data["equipment"][0] = json!({
+        "inventoryId":"Weapon", "id":"a1".repeat(32), "ilvl":5, "identified":true,
+        "frameTypeId":"Normal","name":"","baseType":"Wooden Club","typeLine":"Wooden Club"
+    });
+    data["skills"] = json!([{"typeLine":"Mace Strike"}]);
+    let default = snapshots::synthetic(&member, json!({"character":data}), None, worker)?;
+    let doc = build::parse(&default.body.xml)?;
+    let active = build::active(
+        doc.get_child("Skills").unwrap(),
+        "SkillSet",
+        "activeSkillSet",
+    )?;
+    let attack = build::children(active, "Skill").next().unwrap();
+    assert_eq!(build::attr(attack, "source"), Some("Default Attack"));
+    assert_eq!(
+        build::attr(attack.get_child("Gem").unwrap(), "nameSpec"),
+        Some("Mace Strike")
+    );
+    data["skills"][0]["typeLine"] = json!("Spark");
+    for extra in [None, Some(json!([{"values":[["One Hand Mace",0]]}]))] {
+        if let Some(reqs) = extra {
+            data["skills"][0]["weaponRequirements"] = reqs;
+        }
+        let error = snapshots::synthetic(&member, json!({"character":data}), None, worker)
+            .expect_err("an ordinary spell needs a level");
+        assert!(error.to_string().contains("level"), "{error}");
+    }
+    println!(
+        "Passed internal ascendancy IDs, base classes, modern item frames, omitted quest stats and verified default attacks"
     );
     Ok(())
 }

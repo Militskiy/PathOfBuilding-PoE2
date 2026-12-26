@@ -373,7 +373,7 @@ impl Assistant {
                 !self.busy,
             )
         {
-            self.open_character()
+            self.open_character(ui.ctx())
         }
         if button(
             ui,

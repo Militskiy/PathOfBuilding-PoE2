@@ -51,7 +51,7 @@ impl Session {
         let account = Account::local(home);
         if self.authorize {
             let list = account.link(&Cancel::default())?;
-            account.sign_out();
+            account.sign_out()?;
             return json_text(&list);
         }
         json_text(

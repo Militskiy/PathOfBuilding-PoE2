@@ -250,7 +250,7 @@ fn preview() {
                 if !name.starts_with("upgrade")
                     && !matches!(name, "syncing" | "long-name" | "conflicts")
                 {
-                    app.open_character();
+                    app.open_character(&ctx);
                     if matches!(name, "roster" | "session-ended") {
                         let raw: serde_json::Value =
                             serde_json::from_str(include_str!("../../fixtures/character.json"))

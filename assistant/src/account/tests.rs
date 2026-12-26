@@ -181,7 +181,7 @@ fn scoped_exchange_roster_and_concurrent_refresh_rotation_and_signout() {
             .as_str(),
         "second-rotation"
     );
-    a.sign_out();
+    a.sign_out().unwrap();
     assert_eq!(a.roster_at(180), Err(Failure::Unlinked));
     assert!(a.session.lock().unwrap().is_none());
 }
@@ -209,7 +209,7 @@ fn bad_grant_scope_refresh_and_identity_cannot_restore_old_session() {
     let e = grant(&a).err().unwrap();
     assert!(!format!("{e:?} {e}").contains("sensitive-marker"));
     let (a, t) = setup(vec![]);
-    a.sign_out();
+    a.sign_out().unwrap();
     assert_eq!(grant(&a), Err(Failure::Cancelled));
     assert!(t.calls.lock().unwrap().is_empty())
 }
@@ -308,6 +308,32 @@ fn complete_response_only_to_matching_subject_and_character() {
         raw[k] = json!([]);
         assert!(parse(raw).is_ok());
     }
+    let mut current = fixture();
+    current["equipment"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("frameType");
+    current["equipment"][0]["frameTypeId"] = json!("Rare");
+    let modern = parse(current.clone()).unwrap();
+    assert_eq!(modern.inner["equipment"][0]["frameType"], 2);
+    assert_eq!(modern.counts(), original.counts());
+    current["equipment"][0]["rarity"] = json!("Magic");
+    assert!(parse(current.clone()).is_err());
+    current["equipment"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("frameTypeId");
+    assert_eq!(
+        parse(current.clone()).unwrap().inner["equipment"][0]["frameType"],
+        1
+    );
+    current["equipment"][0]["rarity"] = json!("never-print-this");
+    let message = parse(current).err().unwrap().to_string();
+    assert!(
+        message.contains("equipment[1]") && message.contains("rarity"),
+        "{message}"
+    );
+    assert!(!message.contains("never-print-this"));
     let mut raw = fixture();
     raw["squire"] = json!([]);
     assert_eq!(parse(raw.clone()).unwrap().digest(), original.digest());
@@ -349,26 +375,32 @@ fn retry_after_starts_at_receipt_not_dispatch() {
     )
 }
 #[test]
-fn missing_quest_data_or_active_gem_levels_never_inherit_defaults() {
+fn optional_quests_and_required_gem_levels_are_distinct() {
     let account = hash("synthetic-profile");
     let selected = Member::parse(&account, &fixture()).unwrap();
     let parse = |raw: Value| Character::parse(&account, &selected, json!({"character":raw}));
-    let mut unlevelled = fixture();
-    unlevelled["skills"][0]
-        .as_object_mut()
-        .unwrap()
-        .remove("properties");
-    assert!(parse(unlevelled.clone()).is_err());
-    unlevelled["skills"][0]["weaponRequirements"] = json!([{}]);
-    assert!(parse(unlevelled).is_err());
+    // Whether an omitted level belongs to a default attack is tested
+    // with the signed worker. An explicitly malformed level is never valid.
+    for bad in [json!([]), json!([["0", 0]]), json!([["?", 0]])] {
+        let mut malformed = fixture();
+        malformed["skills"][0]["properties"][0]["values"] = bad;
+        let error = parse(malformed).err().unwrap().to_string();
+        assert!(error.contains("skills[1].properties.values"), "{error}");
+    }
     let mut no_quests = fixture();
     no_quests["passives"]
         .as_object_mut()
         .unwrap()
         .remove("quest_stats");
-    assert!(parse(no_quests.clone()).is_err());
+    let omitted = parse(no_quests.clone()).unwrap();
+    assert!(omitted.inner["passives"].get("quest_stats").is_none());
+    for invalid in [json!(null), json!({}), json!([false])] {
+        no_quests["passives"]["quest_stats"] = invalid;
+        let error = parse(no_quests.clone()).err().unwrap().to_string();
+        assert!(error.contains("passives.quest_stats"), "{error}");
+    }
     no_quests["passives"]["quest_stats"] = json!([]);
-    assert!(parse(no_quests).is_ok());
+    assert_ne!(parse(no_quests).unwrap().digest(), omitted.digest());
 }
 #[test]
 fn selected_character_uses_a_single_encoded_path_segment_and_same_account() {
@@ -391,15 +423,25 @@ fn selected_character_uses_a_single_encoded_path_segment_and_same_account() {
         &format!("{CHARACTERS}/A%25%20%D0%91%23")
     );
     assert!(a.for_current(0, &member.account, || Ok(())).is_ok());
-    a.sign_out();
+    a.sign_out().unwrap();
     assert!(a.for_current(0, &member.account, || Ok(())).is_err());
 }
 
 /// A grant, renewal, roster and three responses. Never launch a browser or
 /// a listener in a desktop test. The loopback protocol has its own tests.
-pub(crate) fn linked_run() -> (Arc<Account>, impl Fn() -> Vec<String>) {
+pub(crate) fn linked_run(home: &Path) -> (Arc<Account>, impl Fn() -> Vec<String> + use<>) {
     let mut profile = fixture();
     profile["realm"] = json!("pc");
+    profile["class"] = json!("Ranger1");
+    profile["passives"]
+        .as_object_mut()
+        .unwrap()
+        .remove("quest_stats");
+    profile["equipment"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("frameType");
+    profile["equipment"][0]["frameTypeId"] = json!("Rare");
     let mut row = profile.clone();
     for field in ["equipment", "jewels", "skills", "passives"] {
         row.as_object_mut().unwrap().remove(field);
@@ -410,7 +452,7 @@ pub(crate) fn linked_run() -> (Arc<Account>, impl Fn() -> Vec<String>) {
     changed["equipment"][0]["explicitMods"] = json!(["+60 to maximum Life"]);
     let mut unsupported = changed.clone();
     unsupported["squire"] = json!([{"id":"unsupported"}]);
-    let (api, fake) = setup(vec![
+    let (_, fake) = setup(vec![
         ok(token("first", "synthetic-subject-17")),
         ok(rotated),
         ok(json!({"characters":[row]})),
@@ -418,6 +460,166 @@ pub(crate) fn linked_run() -> (Arc<Account>, impl Fn() -> Vec<String>) {
         ok(json!({"character":changed})),
         ok(json!({"character":unsupported})),
     ]);
-    grant(&api).unwrap();
-    (api, move || fake.calls.lock().unwrap().clone())
+    let credentials = Arc::new(TestCredentials::default());
+    let open = || {
+        Account::new(Some(reg()), fake.clone())
+            .with_vault(vault::Vault::new(home, credentials.clone()))
+    };
+    let initial = open();
+    grant(&initial).unwrap();
+    assert!(initial.remembered());
+    drop(initial);
+    let restored = Arc::new(open());
+    assert!(restored.remembered());
+    assert_eq!(fake.calls.lock().unwrap().len(), 1);
+    (restored, move || fake.calls.lock().unwrap().clone())
+}
+
+// The fake holds the same opaque blob as Windows, separately from any one
+// Account instance. No unit test looks up a player's credential.
+#[derive(Default)]
+struct TestCredentials {
+    data: Mutex<Option<Zeroizing<String>>>,
+    unavailable: std::sync::atomic::AtomicBool,
+}
+impl vault::Credentials for TestCredentials {
+    fn read(&self) -> Result<Option<Zeroizing<String>>> {
+        if self.unavailable.load(Ordering::Acquire) {
+            return Err(Failure::Credential);
+        }
+        Ok(self.data.lock().unwrap().clone())
+    }
+    fn replace(&self, value: Option<&str>) -> Result<()> {
+        if self.unavailable.load(Ordering::Acquire) {
+            return Err(Failure::Credential);
+        }
+        *self.data.lock().unwrap() = value.map(|s| Zeroizing::new(s.to_owned()));
+        Ok(())
+    }
+}
+fn reopened(
+    home: &Path,
+    credentials: &Arc<TestCredentials>,
+    queue: Vec<Result<Response>>,
+) -> (Account, Arc<Fake>) {
+    let (_, api) = setup(queue);
+    let account = Account::new(Some(reg()), api.clone())
+        .with_vault(vault::Vault::new(home, credentials.clone()));
+    (account, api)
+}
+#[test]
+fn remembered_login_rotates_only_on_use_and_cannot_be_revived_by_an_old_window() {
+    let home = tempfile::tempdir().unwrap();
+    let vault = Arc::new(TestCredentials::default());
+    let open = |queue| reopened(home.path(), &vault, queue);
+    let (a, _) = open(vec![ok(token("first", "account-A"))]);
+    grant(&a).unwrap();
+    assert!(a.remembered());
+    {
+        let saved = vault.data.lock().unwrap();
+        let data = saved.as_ref().unwrap();
+        assert!(data.contains("first-rotation"));
+        for field in [
+            "account-A",
+            "never-save",
+            "fixture-code",
+            "access_token",
+            "code_verifier",
+        ] {
+            assert!(!data.contains(field));
+        }
+    }
+    let (b, requests) = open(vec![
+        Err(Failure::Network),
+        ok(token("second", "account-A")),
+        ok(roster()),
+    ]);
+    assert!(b.linked() && b.remembered());
+    assert!(requests.calls.lock().unwrap().is_empty());
+    assert_eq!(b.roster_at(110), Err(Failure::Network));
+    assert!(b.remembered());
+    assert_eq!(b.roster_at(120).unwrap().members.len(), 1);
+    assert_eq!(
+        &requests.calls.lock().unwrap()[..],
+        &["refresh", "refresh", CHARACTERS]
+    );
+    assert!(
+        vault
+            .data
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .contains("second-rotation")
+    );
+    assert!(a.roster_at(130).is_err());
+    assert!(a.sign_out().is_err());
+    let (c, _) = open(vec![]);
+    assert!(c.linked());
+    c.sign_out().unwrap();
+    assert!(vault.data.lock().unwrap().is_none());
+    assert!(!open(vec![]).0.linked());
+    assert!(b.roster_at(131).is_err());
+    assert!(!b.linked());
+}
+#[test]
+fn remembered_login_forgets_invalid_grants_and_handles_an_unavailable_vault() {
+    for reply in [
+        mock(400, json!({"error":"invalid_grant"})),
+        ok(token("second", "other")),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let vault = Arc::new(TestCredentials::default());
+        let open = |queue| reopened(home.path(), &vault, queue);
+        let (a, _) = open(vec![ok(token("first", "account-A"))]);
+        grant(&a).unwrap();
+        let (b, _) = open(vec![reply]);
+        assert!(b.roster_at(110).is_err());
+        assert!(!open(vec![]).0.linked());
+    }
+    let home = tempfile::tempdir().unwrap();
+    let vault = Arc::new(TestCredentials::default());
+    vault.unavailable.store(true, Ordering::Release);
+    let (a, _) = reopened(
+        home.path(),
+        &vault,
+        vec![ok(token("first", "account-A")), ok(roster())],
+    );
+    grant(&a).unwrap();
+    assert!(a.linked() && !a.remembered() && a.credential_problem().is_some());
+    assert_eq!(a.roster_at(101).unwrap().members.len(), 1);
+    assert!(a.sign_out().is_err());
+    assert!(!a.linked());
+    assert!(vault.data.lock().unwrap().is_none());
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "uses a disposable Windows Credential Manager target for a synthetic client"]
+fn disposable_windows_login() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let instance = |queue| {
+        let (_, api) = setup(queue);
+        let vault = vault::Vault::desktop(home.path(), &reg()).unwrap();
+        Account::new(Some(reg()), api).with_vault(vault)
+    };
+    let initial = instance(vec![ok(token("first", "test-user"))]);
+    assert!(!initial.linked() && initial.credential_problem().is_none());
+    grant(&initial)?;
+    if let Some(error) = initial.credential_problem() {
+        return Err(error.into());
+    }
+    assert!(initial.remembered());
+    drop(initial);
+    let restored = instance(vec![ok(token("second", "test-user")), ok(roster())]);
+    let renewed = restored.roster_at(120);
+    let result = instance(vec![]);
+    let active = result.remembered();
+    result.sign_out()?;
+    assert!(!instance(vec![]).linked());
+    assert!(active && renewed?.members.len() == 1);
+    for file in std::fs::read_dir(home.path())? {
+        assert_eq!(file?.metadata()?.len(), 0, "a local lock contained data");
+    }
+    Ok(())
 }

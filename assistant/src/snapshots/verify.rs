@@ -183,23 +183,28 @@ fn check_tree(doc: &Element, ch: &Character) -> Result<()> {
     }
     Ok(())
 }
+pub(super) fn boss_reward(doc: &Element) -> Result<Option<&Element>> {
+    let config = active(
+        doc.get_child("Config")
+            .context("Missing quest configuration")?,
+        "ConfigSet",
+        "activeConfigSet",
+    )?;
+    Ok(children(config, "Placeholder").find(|n| attr(n, "name") == Some("configBossFaceBroken")))
+}
 fn check_quests(doc: &Element, ch: &Character, warnings: &mut Vec<String>) -> Result<()> {
-    for quest in ch.inner["passives"]["quest_stats"]
-        .as_array()
-        .context("Missing quest data")?
-    {
+    let Some(quests) = ch.inner["passives"].get("quest_stats") else {
+        warnings.push(
+            "GGG omitted optional quest stats. Check quest rewards and resistance penalties."
+                .to_owned(),
+        );
+        return Ok(());
+    };
+    for quest in quests.as_array().context("Malformed quest data")? {
         let text = clean(quest.as_str().context("Malformed quest")?).to_lowercase();
         if let Some(count) = text.strip_suffix(" broken boss faces") {
-            let config = active(
-                doc.get_child("Config")
-                    .context("Missing quest configuration")?,
-                "ConfigSet",
-                "activeConfigSet",
-            )?;
             ensure!(
-                children(config, "Placeholder")
-                    .any(|n| attr(n, "name") == Some("configBossFaceBroken")
-                        && attr(n, "number") == Some(count)),
+                boss_reward(doc)?.and_then(|n| attr(n, "number")) == Some(count),
                 "Quest progress was not saved"
             );
         } else {
@@ -219,7 +224,10 @@ pub fn imported(
     ensure!(
         layout.level == ch.member.level
             && stats.level == layout.level
-            && (layout.class == ch.member.class || layout.ascendancy == ch.member.class)
+            && (layout.class == ch.member.class
+                || layout.ascendancy == ch.member.class
+                || attr(build::active_tree(&doc)?, "ascendancyInternalId")
+                    == Some(ch.member.class.as_str()))
             && stats.class.as_ref() == Some(&layout.class),
         "The calculated class or level changed"
     );

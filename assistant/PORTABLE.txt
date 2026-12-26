@@ -23,8 +23,9 @@ real calculator in the Practice league. Sign in with Path of Exile opens the
 system browser only when requested. GGG may warn that it cannot verify a public
 client. Verify the official site and approve only character read access. Preview
 the build before saving. Sync character refreshes the selected build in one
-action while linked. The session ends on sign-out or exit. Reauthorize after a
-restart. The prior build is available offline. Use Undo for the last change.
+action while linked. Windows Credential Manager remembers the login for this
+Windows user and app profile. Sign out removes it. Reauthorize if it expires.
+Saved builds remain available offline. Use Undo for the last change.
 This engine cannot import Squire equipment. An incomplete import leaves the
 stored build and Undo point intact. Review any quest and item warnings.
 

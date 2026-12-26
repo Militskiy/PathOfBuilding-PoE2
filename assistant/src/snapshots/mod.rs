@@ -376,8 +376,15 @@ fn stage(
 ) -> Result<Preview> {
     let member = &character.member;
     let previous = old.map_or("", |s| s.body.xml.as_str());
+    let mut input = character.inner.clone();
+    let missing_quests = input["passives"].get("quest_stats").is_none();
     if let Some(s) = old {
-        let layout = Layout::from_xml(previous)?;
+        let doc = build::parse(previous)?;
+        let layout = Layout::read(&doc)?;
+        ensure!(
+            !missing_quests || verify::boss_reward(&doc)?.is_none(),
+            "GGG omitted passives.quest_stats. Your saved quest progress was kept."
+        );
         ensure!(
             s.league == member.league && s.name == member.name && member.level >= layout.level,
             "Identity mismatch or level regression"
@@ -386,7 +393,12 @@ fn stage(
             ensure!(link.same(member), "Account or character changed")
         }
     }
-    let xml = worker.import(previous, character.inner.clone())?;
+    // Older packs iterate this optional list unconditionally. Only adapt the
+    // worker input so verification and duplicate checks still see the omission.
+    if missing_quests {
+        input["passives"]["quest_stats"] = serde_json::json!([]);
+    }
+    let xml = worker.import(previous, input)?;
     let mut warnings = vec![];
     let xml = verify::restore(previous, &xml, &mut warnings)?;
     let saved = worker.round_trip(&xml)?;

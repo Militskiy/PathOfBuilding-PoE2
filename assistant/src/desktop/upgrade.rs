@@ -124,7 +124,7 @@ impl Assistant {
         let account = self.upgrade.account.clone();
         let league = self.league.clone();
         self.job(ctx, move |home| {
-            let account = account.unwrap_or_else(|| Arc::new(Account::local(&home)));
+            let account = account.unwrap_or_else(|| Arc::new(Account::desktop(&home)));
             let summaries = if league.is_empty() {
                 vec![]
             } else {
@@ -338,7 +338,7 @@ impl Assistant {
             .clone()
             .filter(|a| a.linked() && s.linked)
         else {
-            self.open_character();
+            self.open_character(ctx);
             return;
         };
         let runtime = self.upgrade.engine.clone();
@@ -366,10 +366,19 @@ impl Assistant {
             ))
         })
     }
-    pub(super) fn open_character(&mut self) {
+    pub(super) fn open_character(&mut self, ctx: &Context) {
         self.upgrade.dialog = true;
         self.upgrade.preview = None;
         self.notice = None;
+        if self.upgrade.roster.is_none()
+            && self
+                .upgrade
+                .account
+                .as_ref()
+                .is_some_and(|a| a.remembered())
+        {
+            self.link_or_refresh(ctx, false);
+        }
     }
     pub(super) fn upgrade_controls(&mut self, ui: &mut Ui, r: Rect) {
         let x = r.left() + 16.;
@@ -470,7 +479,7 @@ impl Assistant {
             !self.busy,
         ) {
             if selected.is_none() {
-                self.open_character()
+                self.open_character(ui.ctx())
             } else {
                 self.compare_gear(ui.ctx())
             }
@@ -494,7 +503,7 @@ impl Assistant {
             self.table.title = "Slot comparisons".into()
         }
         if button(ui, account, "characters", "Characters", false, !self.busy) {
-            self.open_character()
+            self.open_character(ui.ctx())
         }
         if button(
             ui,
@@ -628,6 +637,11 @@ impl Assistant {
 
         let linked = self.upgrade.account.as_ref().is_some_and(|a| a.linked());
         let available = self.upgrade.account.as_ref().is_some_and(|a| a.available());
+        let problem = self
+            .upgrade
+            .account
+            .as_ref()
+            .and_then(|a| a.credential_problem());
         let title = if self.upgrade.preview.is_some() {
             "Review this snapshot"
         } else if linked || self.upgrade.roster.is_some() {
@@ -652,6 +666,21 @@ impl Assistant {
                     });
                 } else if linked || self.upgrade.roster.is_some() {
                     ui.label("Previewing a build does not change your saved characters.");
+                    if linked && !self.busy {
+                        if self
+                            .upgrade
+                            .account
+                            .as_ref()
+                            .is_some_and(|a| a.remembered())
+                        {
+                            ui.colored_label(TEAL, "Sign-in saved for this Windows user.");
+                        } else {
+                            ui.colored_label(
+                                AMBER,
+                                "This sign-in will end when you close the app.",
+                            );
+                        }
+                    }
                     if let Some(roster) = &self.upgrade.roster {
                         pick = show_members(ui, roster, !self.busy && linked)
                     }
@@ -666,7 +695,13 @@ impl Assistant {
                         sign_out = ui.button("Sign out").clicked();
                     });
                 } else {
-                    sign_in = show_consent(ui, available, self.busy)
+                    sign_in = show_consent(ui, available, self.busy);
+                    if problem.is_some() && !self.busy {
+                        sign_out = ui.button("Forget saved login").clicked();
+                    }
+                }
+                if let Some(issue) = &problem {
+                    ui.colored_label(AMBER, issue.to_string());
                 }
                 if self.upgrade.preview.is_none() && !linked {
                     ui.separator();
@@ -687,9 +722,10 @@ impl Assistant {
             },
         );
         if close || sign_out {
+            let mut outcome = Ok(());
             if sign_out {
                 if let Some(account) = &self.upgrade.account {
-                    account.sign_out()
+                    outcome = account.sign_out();
                 }
                 self.upgrade.roster = None
             }
@@ -698,7 +734,12 @@ impl Assistant {
             self.upgrade.dialog = false;
             self.invalidate();
             if sign_out {
-                self.notice = Some(Ok("Signed out. Saved builds are available offline.".into()))
+                self.notice = Some(match outcome {
+                    Ok(()) => Ok("Signed out. Saved builds are available offline.".into()),
+                    Err(error) => Err(format!(
+                        "Signed out of this window. Could not clear the saved login. {error}"
+                    )),
+                })
             }
         } else if back {
             self.upgrade.preview = None;
@@ -799,7 +840,7 @@ fn show_consent(ui: &mut Ui, enabled: bool, busy: bool) -> bool {
     ui.label("GGG opens in your system browser and may warn that it cannot verify this public Path of Building client. Check the address and the requested character permission before approving.");
     ui.colored_label(TEAL, "Character read access only · account:characters");
     ui.label(
-        "Sign-in lasts for this session. Saved builds remain available offline after you sign out.",
+        "Windows Credential Manager remembers this login on this PC. Sign out to remove it. Saved builds stay available offline.",
     );
     if !enabled && !busy {
         ui.colored_label(AMBER, crate::account::Failure::Registration.to_string());
@@ -969,7 +1010,7 @@ mod packaged {
             dir.join("selection.json"),
             serde_json::to_vec(&serde_json::json!({"active":id,"previous":null}))?,
         )?;
-        let (account, trace) = crate::account::tests::linked_run();
+        let (account, trace) = crate::account::tests::linked_run(home);
         let ctx = Context::default();
         ctx.enable_accesskit();
         let mut app = Assistant::empty(&ctx, home.into());
@@ -980,8 +1021,9 @@ mod packaged {
         frame(&ctx, &mut app, 724, 480, vec![])
             .textures_delta
             .clear();
+        // A restored login fetches the first roster on the player's action.
+        assert_eq!(trace().len(), 1);
         activate(&ctx, &mut app, "+ Add character")?;
-        activate(&ctx, &mut app, "Refresh roster")?;
         assert_eq!(trace().len(), 3);
         assert!(app.upgrade.roster.is_some(), "{:?}", app.notice);
         activate(&ctx, &mut app, "Example · Practice")?;
@@ -995,6 +1037,12 @@ mod packaged {
         assert_eq!(initial.body.origin, snapshots::Origin::Official);
         assert_eq!(initial.revision, 1);
         assert_eq!(initial.body.totals.as_ref().unwrap().skill, "Spark");
+        assert_eq!(initial.body.link.as_ref().unwrap().class, "Ranger1");
+        assert_eq!(
+            crate::build::Layout::from_xml(&initial.body.xml)?.ascendancy,
+            "Deadeye"
+        );
+        assert!(initial.body.warnings.iter().any(|w| w.contains("quest")));
 
         let drops = |text| {
             loot::run(
@@ -1055,7 +1103,7 @@ mod packaged {
             );
         }
         println!(
-            "Synthetic consent grant and renewal, roster, preview, save, one-request sync, both rings, rejection, Undo and sign-out passed"
+            "Synthetic consent, restart, renewal, roster, preview, save, one-request sync, both rings, rejection, Undo and sign-out passed"
         );
         Ok(())
     }

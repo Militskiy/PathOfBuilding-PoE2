@@ -1,10 +1,11 @@
 //! Public-client authorization for this checkout of Path of Building 2.
-//! Only scope-limited, in-memory sessions. No secrets cross the engine or storage boundary.
+//! Bearer tokens stay in memory. Desktop renewals use Windows credentials only.
 mod character;
 mod consent;
 #[cfg(test)]
 pub(crate) mod tests;
 mod transport;
+mod vault;
 use crate::{item::hash, storage};
 pub use character::{Character, Member, Roster};
 pub use consent::Cancel;
@@ -29,6 +30,9 @@ use zeroize::Zeroizing;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     Registration,
+    Credential,
+    CredentialBusy,
+    Changed,
     Occupied,
     Browser,
     Denied,
@@ -42,6 +46,10 @@ pub enum Failure {
     Missing,
     Network,
     Invalid,
+    CharacterField {
+        entry: Option<(&'static str, usize)>,
+        field: &'static str,
+    },
     Identity,
     UnsupportedSquire,
     Throttled(u64),
@@ -56,6 +64,9 @@ impl fmt::Display for Failure {
             Registration => {
                 "Live linking is unavailable. Check the public client registration for this fork."
             }
+            Credential => "Windows Credential Manager is unavailable or the saved login is invalid.",
+            CredentialBusy => "Another window is updating this login. Try again shortly.",
+            Changed => "Your saved login changed in another window. Reopen PoE2 Assistant to use the current login.",
             Occupied => {
                 "The permitted loopback ports are occupied. Close the other sign-in and retry."
             }
@@ -72,6 +83,13 @@ impl fmt::Display for Failure {
             Network => "GGG is unavailable. Check the connection and retry later.",
             Invalid => {
                 "The server response was incomplete or unsupported. The saved build was kept."
+            }
+            CharacterField { entry, field } => {
+                f.write_str("Missing or unsupported GGG data at ")?;
+                if let Some((section, index)) = entry {
+                    write!(f, "{section}[{index}].")?;
+                }
+                return write!(f, "{field}. Your saved build was kept.");
             }
             Identity => {
                 "The selected character or linked account changed. The saved build was kept."
@@ -169,6 +187,7 @@ struct Session {
     expires: i64,
     redirect: String,
     epoch: u64,
+    saved: bool,
 }
 impl Session {
     fn token(response: consent::Response, redirect: String, epoch: u64, at: i64) -> Result<Self> {
@@ -208,6 +227,7 @@ impl Session {
             expires: at + ttl as i64,
             redirect,
             epoch,
+            saved: false,
         })
     }
 }
@@ -219,6 +239,8 @@ pub struct Account {
     registration: Option<Registration>,
     transport: Arc<dyn Transport>,
     session: Mutex<Option<Session>>,
+    vault: Option<vault::Vault>,
+    credential_problem: Mutex<Option<Failure>>,
     blocked_until: Mutex<i64>,
     fence: Mutex<()>,
     epoch: AtomicU64,
@@ -232,10 +254,74 @@ impl Account {
             registration,
             transport,
             session: Mutex::new(None),
+            vault: None,
+            credential_problem: Mutex::new(None),
             blocked_until: Mutex::new(0),
             fence: Mutex::new(()),
             epoch: AtomicU64::new(0),
         }
+    }
+    /// Only the desktop participates in remembered sign-in. Fixture, local
+    /// and one-shot console commands never read or replace a stored login.
+    pub(crate) fn desktop(home: &Path) -> Self {
+        let account = Self::local(home);
+        #[cfg(windows)]
+        if let Some(reg) = account.registration.as_ref() {
+            match vault::Vault::desktop(home, reg) {
+                Ok(vault) => return account.with_vault(vault),
+                Err(error) => account.note_credential(Some(error)),
+            }
+        }
+        account
+    }
+    fn with_vault(mut self, vault: vault::Vault) -> Self {
+        let Some(reg) = &self.registration else {
+            return self;
+        };
+        match vault.restore(reg) {
+            Ok(session) => self.session = Mutex::new(session),
+            Err(error) => self.note_credential(Some(error)),
+        }
+        self.vault = Some(vault);
+        self
+    }
+    fn note_credential(&self, issue: Option<Failure>) {
+        *self
+            .credential_problem
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = issue;
+    }
+    pub(crate) fn credential_problem(&self) -> Option<Failure> {
+        self.credential_problem.lock().ok()?.clone()
+    }
+    pub(crate) fn remembered(&self) -> bool {
+        self.session.try_lock().is_ok_and(|s| {
+            s.as_ref()
+                .is_some_and(|s| s.saved && s.epoch == self.generation())
+        })
+    }
+    // Call while holding the generation fence. A vault outage must not keep
+    // someone from using an otherwise valid login for this one session.
+    fn remember(&self, session: &mut Session) -> Result<()> {
+        let Some(vault) = &self.vault else {
+            return Ok(());
+        };
+        let result = vault.replace(Some(session));
+        self.note_credential(result.as_ref().err().cloned());
+        match result {
+            Ok(()) => session.saved = session.refresh.is_some(),
+            Err(Failure::Credential) => session.saved = false,
+            Err(error) => return Err(error),
+        }
+        Ok(())
+    }
+    fn forget(&self) -> Result<()> {
+        if let Some(vault) = &self.vault {
+            let result = vault.replace(None);
+            self.note_credential(result.as_ref().err().cloned());
+            result?;
+        }
+        Ok(())
     }
     pub fn available(&self) -> bool {
         self.registration.is_some()
@@ -263,14 +349,20 @@ impl Account {
         {
             return Err(Failure::Identity.into());
         }
+        if let Some(vault) = &self.vault
+            && session.as_ref().is_some_and(|s| s.saved)
+        {
+            vault.current()?;
+        }
         commit()
     }
-    pub fn sign_out(&self) {
+    pub fn sign_out(&self) -> Result<()> {
         let _guard = self.fence.lock().unwrap_or_else(|e| e.into_inner());
         self.epoch.fetch_add(1, Ordering::AcqRel);
         if let Ok(mut guard) = self.session.try_lock() {
             *guard = None
         }
+        self.forget()
     }
     fn send(&self, req: Request<'_>, at: i64) -> Result<Zeroizing<Vec<u8>>> {
         let user_agent = self
@@ -309,12 +401,14 @@ impl Account {
             .add_extra_param("scope", SCOPE)
             .request(&self.endpoint(at))
             .map_err(clean_error)?;
-        let session = Session::token(result, grant.redirect, epoch, at)?;
+        let mut session = Session::token(result, grant.redirect, epoch, at)?;
         let mut current = lock(&self.session)?;
+        let _guard = lock(&self.fence)?;
         cancel.check()?;
         if self.generation() != epoch {
             return Err(Failure::Cancelled);
         }
+        self.remember(&mut session)?;
         *current = Some(session);
         Ok(())
     }
@@ -335,7 +429,7 @@ impl Account {
         let result = self.roster_at(storage::now());
         if cancel.cancelled() || self.generation() != epoch {
             if self.generation() == epoch {
-                self.sign_out()
+                self.sign_out()?
             }
             return Err(Failure::Cancelled);
         }
@@ -371,11 +465,20 @@ impl Account {
             if expected.is_some_and(|s| s != current.account) {
                 return Err(Failure::Identity);
             }
+            let saved = self.vault.as_ref().filter(|_| current.saved);
             if at >= current.expires - 10 {
+                let _renewal = saved.map(vault::Vault::renewal).transpose()?;
+                if let Some(vault) = saved {
+                    vault.current()?;
+                }
                 current = self.refresh(&current, at)?;
+                let _guard = lock(&self.fence)?;
                 if self.generation() != epoch {
                     return Err(Failure::Cancelled);
                 }
+                self.remember(&mut current)?;
+            } else if let Some(vault) = saved {
+                vault.current()?;
             }
             let raw = self.send(
                 Request::Characters {
@@ -387,14 +490,25 @@ impl Account {
             let obj = crate::trade::strict_json(&raw).map_err(|_| Failure::Invalid)?;
             Ok((current.account.clone(), obj))
         })();
+        let _guard = lock(&self.fence)?;
         if self.generation() != epoch {
             return Err(Failure::Cancelled);
         }
-        if !matches!(
-            result,
-            Err(Failure::Expired | Failure::Scope | Failure::Forbidden | Failure::Identity)
-        ) {
-            *active = Some(current);
+        match result {
+            Err(Failure::Expired | Failure::Scope | Failure::Forbidden | Failure::Identity) => {
+                if current.saved {
+                    self.forget()?;
+                }
+            }
+            Err(Failure::Changed) => self.note_credential(Some(Failure::Changed)),
+            _ => {
+                if current.saved
+                    && let Some(vault) = &self.vault
+                {
+                    vault.current()?;
+                }
+                *active = Some(current);
+            }
         }
         result
     }
@@ -407,8 +521,15 @@ impl Account {
     }
     pub fn download(&self, member: &Member) -> Result<Character> {
         member.validate()?;
-        let (account, raw) =
-            self.read(Some(&member.account), Some(&member.name), storage::now())?;
+        let (account, raw) = self
+            .read(Some(&member.account), Some(&member.name), storage::now())
+            .map_err(|error| match error {
+                Failure::Invalid => Failure::CharacterField {
+                    entry: None,
+                    field: "character response (size or JSON)",
+                },
+                other => other,
+            })?;
         Character::parse(&account, member, raw)
     }
 }

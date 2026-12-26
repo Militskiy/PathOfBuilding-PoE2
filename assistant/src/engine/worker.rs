@@ -60,12 +60,22 @@ pub fn serve(path: &Path) -> Result<()> {
         let response = match vm.as_ref().unwrap().handle(request) {
             Ok(reply) => reply,
             // Lua diagnostics may include character names or item text.
-            Err(_) => {
+            Err(error) => {
                 vm = None;
-                Response::Failed(
-                    "PoB2 could not process this build. Check the engine revision and input."
-                        .into(),
-                )
+                // Return only fixed descriptions for known bridge assertions.
+                // Keep both the Lua trace and any unrecognized message private.
+                let message = match error.downcast_ref::<mlua::Error>() {
+                    Some(mlua::Error::RuntimeError(text))
+                        if text
+                            .lines()
+                            .next()
+                            .is_some_and(|s| s.ends_with("Missing active gem level")) =>
+                    {
+                        "Missing skill level. PoB2 could not match the skill to a weapon attack or equipped item. Your saved build was kept."
+                    }
+                    _ => "PoB2 could not process this build. Check the engine revision and input.",
+                };
+                Response::Failed(message.into())
             }
         };
         write_packet(&mut stdout, &response)?;
