@@ -1,4 +1,5 @@
 # Development tools
+/.worktrees/
 .idea/
 .vs/
 .vscode/

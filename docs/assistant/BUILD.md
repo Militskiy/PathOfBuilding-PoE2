@@ -107,7 +107,7 @@ For an isolated test from the root, use a unique home and only the supplied synt
 
 ```powershell
 $app = Join-Path $bin 'poe2-optimizer.exe'
-$data = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+$data = Join-Path $PWD 'assistant/.local' ([guid]::NewGuid().ToString('N'))
 & $app --home $data quick-loot --league Practice --file assistant/fixtures/eight.json --record --offline --table
 & $app --home $data ql --league Practice --file assistant/fixtures/greatsword.txt --private
 & $app --home $data loot-history --league Practice --query Blade --table
@@ -178,7 +178,7 @@ Generate a **fresh** set of measurements before rendering the complete desktop. 
 
 ```powershell
 $env:POB2_TEST_PACK = (Resolve-Path "$bin/baseline.pack").Path
-$env:POB2_PREVIEW_DIR = Join-Path $env:TEMP ("poe2-preview-" + [guid]::NewGuid().ToString('N'))
+$env:POB2_PREVIEW_DIR = Join-Path $PWD 'assistant/.local' ("preview-" + [guid]::NewGuid().ToString('N'))
 $env:POB2_PREVIEW_CATALOG = $data
 $env:POB2_CRAFT_PREVIEW = Join-Path $env:POB2_PREVIEW_DIR "crafting"
 cargo test --manifest-path $manifest --locked --offline --release --test calculator -- --nocapture

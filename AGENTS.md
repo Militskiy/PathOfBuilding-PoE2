@@ -1,6 +1,8 @@
 # PoE2 Optimizer
 
-The canonical fork checkout is the `PoE2-optimizer` Git root on `main`. Start each parallel task on its own branch and Git worktree from a tested `main`. Use a separate Cargo target and synthetic data home. Never develop in the dormant private copy. Follow the [worktree, verification and upstream sync guide](docs/assistant/DEVELOPMENT.md).
+The canonical fork checkout is the `PoE2-optimizer` Git root on `main`. Give each feature or parallel task its own branch and worktree at `.worktrees/<task>` inside that root, starting from a tested `main`. Keep development files in the task checkout, including its own `assistant/target/` and synthetic profiles under `assistant/.local/`. Never develop in the dormant private copy.
+
+Leave tested changes on the feature branch for review unless the user explicitly authorizes integration into local `main`. After an approved merge, remove the clean, idle task worktree unless the user wants it kept. Preserve branches and unique files. Follow the [worktree, verification and upstream sync guide](docs/assistant/DEVELOPMENT.md).
 
 For the Windows application, also read [assistant/AGENTS.md](assistant/AGENTS.md). Keep player profiles, credential targets, independent signing keys and the exact signed inventory compatible. Keep keys, local migration records and packages out of Git. Ask before changing GitHub or pushing. Never force-push.
 

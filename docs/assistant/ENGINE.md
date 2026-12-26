@@ -70,7 +70,7 @@ The [portable installer](DELIVERY.md#update-or-recover) lives in the same execut
 For a signed local calculator directory, copy a reviewed pack to `baseline.pack` in a fresh directory, then run the release signer with the **separate** release key. The player executable needs only the public keys. A standalone `.pack` needs only its embedded calculator signature. The following assumes the [development key setup](DELIVERY.md#reproduce-the-local-build) and the [two tagged packs](BUILD.md#engine-builds-and-tests).
 
 ```powershell
-$feed = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
+$feed = Join-Path $PWD 'assistant/.local' ("feed-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $feed | Out-Null
 Copy-Item -LiteralPath "$bin\0.27.0.pack" -Destination "$feed\baseline.pack"
 cargo run --manifest-path $manifest --locked --offline --release --example release -- $feed engine $releases
