@@ -1,0 +1,2 @@
+# Rust tests match multiline strings in embedded fixtures.
+fixtures/** text=auto eol=lf
