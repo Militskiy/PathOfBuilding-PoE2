@@ -4,6 +4,16 @@
 
 [PoE2 Optimizer](https://github.com/Militskiy/PoE2-Optimizer) uses `main` for development. The portable guide and the HTTP user agent link to the fork homepage. The revisions below identify the same source trees in the published history. The calculator stays pinned to the original fork and upstream revisions.
 
+## Sync on launch · 26 December 2026
+
+The `feature/launch-sync` worktree started from the tested Account page at `4cd45e52`. **Sync last character on launch** in Account starts off. The app remembers the last explicit saved selection by league and name. A matching saved sign-in can refresh that one character in the background. Quick Loot keeps its own league. A late save rechecks the setting and selection inside the same transaction as the character and Undo.
+
+The keyboard check used an isolated profile, a simulated renewable login and the signed calculator. A restart renewed the login and requested only the selected character, even with a newer build and a namesake in another league. Disabled sync, a local build, a different login and sign-out made no character requests. A rejected import and cancellation left the database byte-identical. Changing the selection in another window prevented a late update. The 0.1.5 Windows package passed the six-file check and opened and closed twice on a private desktop.
+
+Formatting, the locked all-target check, Clippy with warnings denied and 154 regular tests passed. The signed calculator passed in debug and release. Separate checks exercised a disposable Windows credential and 50 rounds of baseline, swap and restore. The renderer produced 65 views, including Account at 724 × 480 and high DPI.
+
+The local upgrade test paired the original 0.1.4 source at `d0edd58e` with 0.1.5 using independent disposable calculator and application keys. Both packages used the same baseline. The alternate pack identified `4cd45e52` and reused all 1,293 verified inputs. Upgrade, rollback, damaged selection recovery and reinstallation preserved the synthetic database. No live GGG requests or published packages were involved.
+
 ## Account page · 26 December 2026
 
 The `feature/account-tab` worktree started from `d0edd58e` with 153 passing Windows tests. Version 0.1.5 adds **Account** on Alt+9 and retains Alt+1 through Alt+8. Account works before league selection and owns sign-in, roster, preview, offline sample, saved character selection, sync, details and Undo. Upgrade Check and the optional Crafting comparison use that selection. Returning from Account can replay the same saved drops even if newer drops arrived.

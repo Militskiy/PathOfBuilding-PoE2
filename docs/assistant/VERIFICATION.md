@@ -24,6 +24,7 @@ Use isolated temporary homes, synthetic builds, a fake clock and deterministic n
 ### 3 · Account, sync and gear
 
 - Test accepted, denied, expired and cancelled consent, bad callback state, repeated callbacks, occupied port, failed refresh, throttling and sign-out. Verify redaction by inspecting test artifacts. Verify offline behavior with OAuth disabled or missing. Keep live login verification an explicit player action.
+- Restart with a synthetic saved sign-in and **Sync last character on launch** off, then on. Expect one selected character request without a roster fetch only when enabled and linked. Include a newer build, a namesake in another league, a changed target during download, a rejected import, a local build and a signed-out restart. Keep Quick Loot on its own league and verify both the saved data and Undo.
 - Exercise same-name characters across leagues, a roster-only higher level, wrong account, missing fields, same-level item changes, changed selection during download and a complete update. Include jewels, weapon-set nodes, an alternate set, support gems and a synthetic Maligaro's Perfection arm. Verify save/reload and Undo. Malformed imports must leave the previous snapshot and undo point intact.
 - Compare both legal ring positions, empty slots, required attributes and skill changes. Show a movement-speed gain on boots and a lost unique effect. At 87% uncapped cold resistance with a 75% cap, removing 23 leaves 64. The replacement needs 11 to cap. Assert socket-free comparisons on both sides and separate equipped totals.
 

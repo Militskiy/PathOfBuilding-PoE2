@@ -56,6 +56,8 @@ Open **Crafting** from the workspace or use **Alt+8**. Bring in one Normal, Magi
 
 Open **Account** with **Alt+9**. Sign in with Path of Exile, load or refresh the roster and preview a character before saving. A first import can set the league. Choose a saved character for Upgrade Check and Crafting, inspect the saved snapshot and use **Sync character** or **Undo**. Signing out leaves local builds available. Use **Preview offline sample** to try the Practice character without a login.
 
+**Sync last character on launch** is off by default. When enabled, the desktop tries once per launch to refresh the last saved character selected in Account, using a matching saved sign-in. Local builds and the offline sample stay offline. The result appears in Account. Quick Loot opens independently.
+
 ## Behavior to preserve without extra pages
 
 Port the existing deterministic commands and data contracts as reusable services with CLI or test access. Preserve working aliases and output formats where applicable. Mark the old PoB2 Desktop launcher, response-file listener, alternative desktop sync methods and split updater as superseded. Preserve old data for migration. Do not expose those methods in the new UI.

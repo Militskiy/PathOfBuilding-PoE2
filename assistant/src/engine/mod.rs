@@ -99,7 +99,7 @@ pub struct Validation {
     pub validate_reload_ms: f64,
 }
 
-/// A desktop session starts its calculator on the first explicit request. Jobs
+/// A desktop session starts its calculator on the first calculation request. Jobs
 /// share one warm process per selected pack. A failed operation evicts it.
 #[derive(Clone, Default)]
 pub struct Runtime(std::sync::Arc<std::sync::Mutex<Option<Running>>>);

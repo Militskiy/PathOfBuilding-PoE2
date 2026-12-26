@@ -2,7 +2,7 @@
 
 **PoE2 Optimizer is the Rust interface for [our fork](https://github.com/Militskiy/PoE2-Optimizer) of [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).** This branch builds a local Windows x64 package. It retains the fork's history, build files, Lua calculation and import modules and upstream update path. [Build, verify and recover the installation](DELIVERY.md). Live authorization and public distribution have separate prerequisites.
 
-Choose a league to check drops. Save the ones you want to compare. For a first offline comparison use **Account → Preview offline sample**. When linked, **Sync character** refreshes a supported saved build in one action. The nine screens use a subset of the fork's capabilities. The original tree editor, gem planner and full calculation views remain available for future work in the repository.
+Choose a league to check drops. Save the ones you want to compare. For a first offline comparison use **Account → Preview offline sample**. For a linked character, choose **Sync character** or enable **Sync last character on launch** in Account. The nine screens use a subset of the fork's capabilities. The original tree editor, gem planner and full calculation views remain available for future work in the repository.
 
 See the [implementation log](PROGRESS.md), [capability inventory](PARITY.md) and [build notes](BUILD.md). The milestones below are acceptance criteria. The log distinguishes completed checks from the historical experiments.
 

@@ -73,7 +73,7 @@ impl Vault {
             redirect: redirect.into(),
             access: Zeroizing::default(),
             refresh: Some(Zeroizing::new(token.to_owned())),
-            // No network on startup. First requested roster or sync renews it.
+            // Restoration is local. The first roster or sync request renews it.
             expires: 0,
             epoch: 0,
             saved: true,

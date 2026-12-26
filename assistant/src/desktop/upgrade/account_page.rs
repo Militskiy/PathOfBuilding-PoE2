@@ -10,6 +10,20 @@ impl Assistant {
             .id_salt("account-scroll")
             .auto_shrink([false, false])
             .show(&mut ui, |ui| {
+                if self.upgrade.launch_pending() {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        if self.upgrade.launch.cancelling {
+                            ui.label("Cancelling launch sync…");
+                        } else {
+                            ui.label("Checking the last character for launch sync…");
+                            if ui.button("Cancel").clicked() {
+                                self.upgrade.cancel_launch();
+                            }
+                        }
+                    });
+                    return;
+                }
                 let Some(account) = self.upgrade.account.clone() else {
                     if self.busy {
                         ui.spinner();
@@ -19,7 +33,8 @@ impl Assistant {
                     return;
                 };
                 section(ui, "Saved character", |ui| {
-                    self.saved_character(ui, &account)
+                    self.saved_character(ui, &account);
+                    self.sync_preference(ui, &account);
                 });
                 if self.page != Page::Account {
                     return;
@@ -27,6 +42,81 @@ impl Assistant {
                 section(ui, "Path of Exile", |ui| self.login_controls(ui, &account));
                 reveal_focus(ui);
             });
+    }
+
+    fn sync_preference(&mut self, ui: &mut Ui, account: &Account) {
+        ui.separator();
+        let prefs = &self.upgrade.preferences;
+        let mut enabled = prefs.sync_on_launch;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    !self.busy,
+                    Checkbox::new(&mut enabled, "Sync last character on launch"),
+                )
+                .changed()
+            {
+                let name = self
+                    .upgrade
+                    .current()
+                    .filter(|_| enabled)
+                    .map(|s| s.name.clone());
+                self.save_preferences(ui.ctx(), name, Some(enabled));
+            }
+            let prefs = &self.upgrade.preferences;
+            let hint = if !enabled {
+                "Requires a saved sign-in and a linked character.".into()
+            } else if !account.remembered() {
+                "A saved Windows sign-in is required.".into()
+            } else if let Some(last) = &prefs.last {
+                if self
+                    .upgrade
+                    .current()
+                    .is_some_and(|s| prefs.matches(&s.league, &s.name) && !s.linked)
+                {
+                    "Local builds stay offline. Select a linked character to sync.".into()
+                } else {
+                    format!("Last selected · {} · {}", last.name, last.league)
+                }
+            } else {
+                "Save a linked character to start syncing.".into()
+            };
+            ui.colored_label(MUTED, hint);
+        });
+        if let Some(status) = &self.upgrade.launch.status {
+            match status {
+                Ok(text) => ui.colored_label(TEAL, text),
+                Err(text) => ui.colored_label(AMBER, text),
+            };
+        }
+    }
+
+    fn save_preferences(&mut self, ctx: &Context, name: Option<String>, enabled: Option<bool>) {
+        let league = self.league.clone();
+        self.upgrade.cancel();
+        // Navigation can discard a worker's reply. Make the selection available
+        // to Upgrade Check and Crafting immediately, even during the local save.
+        if let Some(name) = &name
+            && self.upgrade.name != *name
+        {
+            self.upgrade.name.clone_from(name);
+            self.upgrade.pick();
+        }
+        self.job(ctx, move |home| {
+            let mut db = storage::open(&home, true)?;
+            let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            let mut prefs = Preferences::load(&tx)?;
+            if let Some(name) = name {
+                snapshots::require(&tx, &league, &name)?;
+                prefs.select(&league, &name);
+            }
+            if let Some(enabled) = enabled {
+                prefs.sync_on_launch = enabled;
+            }
+            prefs.save(&tx)?;
+            tx.commit()?;
+            reply(Answer::Preferences(prefs))
+        })
     }
 
     fn saved_character(&mut self, ui: &mut Ui, account: &Account) {
@@ -43,6 +133,7 @@ impl Assistant {
         ui.horizontal_wrapped(|ui| {
             let u = &mut self.upgrade;
             let name = u.name.clone();
+            let mut chosen = None;
             let selector = ui
                 .add_enabled_ui(!self.busy, |ui| {
                     ComboBox::from_id_salt("saved-character")
@@ -52,7 +143,9 @@ impl Assistant {
                         .show_ui(ui, |ui| {
                             for s in &u.summaries {
                                 let text = format!("{} · {} · Level {}", s.name, s.class, s.level);
-                                ui.selectable_value(&mut u.name, s.name.clone(), text);
+                                if ui.selectable_label(name == s.name, text).clicked() {
+                                    chosen = Some(s.name.clone());
+                                }
                             }
                         })
                         .response
@@ -60,10 +153,9 @@ impl Assistant {
                 .inner
                 .on_hover_text(&name);
             identify(&selector, &format!("Saved character · {name}"));
-            if u.name != name {
-                u.cancel();
-                u.pick();
-                self.notice = None;
+            if chosen.is_some() {
+                self.save_preferences(ui.ctx(), chosen, None);
+                return;
             }
             let Some(s) = u.current() else { return };
             let sync = s.linked && account.linked();

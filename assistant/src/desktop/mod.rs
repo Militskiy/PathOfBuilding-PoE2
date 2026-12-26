@@ -315,12 +315,16 @@ impl Assistant {
     }
     fn start(ctx: &Context, home: PathBuf) -> Self {
         let mut app = Self::empty(ctx, home);
-        app.job(ctx, |home| {
+        app.startup(ctx);
+        app
+    }
+    fn startup(&mut self, ctx: &Context) {
+        self.start_character_sync(ctx);
+        self.job(ctx, |home| {
             Ok(Reply::Startup(storage::leagues(&storage::open(
                 &home, false,
             )?)?))
         });
-        app
     }
     fn invalidate(&mut self) {
         self.craft.cancel.cancel();
@@ -489,6 +493,7 @@ impl Assistant {
     fn pump(&mut self, ctx: &Context) {
         self.poll_updates(ctx);
         self.poll_market(ctx);
+        self.poll_character_sync(ctx);
         while let Ok(msg) = self.receiver.try_recv() {
             if msg.epoch != self.epoch {
                 continue;

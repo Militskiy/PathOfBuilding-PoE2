@@ -30,6 +30,12 @@ Saved builds remain available offline. Choose one in Account for Upgrade Check.
 This engine cannot import Squire equipment. An incomplete import leaves the
 stored build and Undo point intact. Review any quest and item warnings.
 
+To update one character each time you open the app, select a saved character
+in Account and turn on Sync last character on launch. It starts off. A saved
+sign-in for the same account is required. Selecting another saved character
+changes the target. Local builds and the offline sample stay offline. Check
+Account for the result or use Sync character to retry.
+
 A character with passive nodes from an older tree can open in read-only view.
 Its gear and skills can be inspected. Save and character calculations need a
 compatible tree. Your existing snapshot is preserved.

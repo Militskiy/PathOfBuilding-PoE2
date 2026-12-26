@@ -1,4 +1,5 @@
 mod account_page;
+mod launch;
 use super::{
     panels::{choice, field, text_input},
     theme::*,
@@ -8,13 +9,18 @@ use crate::{
     account::{Account, Cancel, Member, Roster},
     engine::Runtime,
     gear,
-    snapshots::{self, Preview, Summary},
+    snapshots::{
+        self, Preview, Summary,
+        desktop::{Action, Preferences},
+    },
 };
 use anyhow::ensure;
 
 #[derive(Default)]
 pub(super) struct Form {
     account: Option<Arc<Account>>,
+    preferences: Preferences,
+    launch: launch::State,
     pub(super) engine: Runtime,
     pub(super) summaries: Vec<Summary>,
     pub(super) name: String,
@@ -116,7 +122,8 @@ impl Review {
     }
 }
 pub(super) enum Answer {
-    Ready(Vec<Summary>, Option<Arc<Account>>),
+    Ready(Vec<Summary>, Option<Arc<Account>>, Preferences),
+    Preferences(Preferences),
     Roster(Roster),
     Imported(Arc<Review>),
     TreeGap(snapshots::TreeGap),
@@ -128,25 +135,31 @@ fn reply(a: Answer) -> Result<Reply> {
 }
 impl Assistant {
     pub(super) fn load_characters(&mut self, ctx: &Context) {
+        if self.upgrade.launch_pending() {
+            return;
+        }
         let account = self.upgrade.account.clone();
         let show_account = self.page == Page::Account;
         let league = self.league.clone();
         self.job(ctx, move |home| {
             let account =
                 account.or_else(|| show_account.then(|| Arc::new(Account::desktop(&home))));
+            let db = storage::open(&home, false)?;
+            let preferences = Preferences::load(&db)?;
             let summaries = if league.is_empty() {
                 vec![]
             } else {
-                snapshots::list(&storage::open(&home, false)?, &league)?
+                snapshots::list(&db, &league)?
             };
-            reply(Answer::Ready(summaries, account))
+            reply(Answer::Ready(summaries, account, preferences))
         })
     }
     pub(super) fn upgrade_reply(&mut self, ctx: &Context, message: Answer) {
         match message {
-            Answer::Ready(summaries, account) => {
+            Answer::Ready(summaries, account, preferences) => {
                 let u = &mut self.upgrade;
                 u.account = account;
+                u.preferences = preferences;
                 let previous = u.current().map(|s| s.revision);
                 u.summaries = summaries;
                 if u.recent.is_empty() {
@@ -156,7 +169,9 @@ impl Assistant {
                 if u.current().is_none() {
                     u.name = u
                         .summaries
-                        .first()
+                        .iter()
+                        .find(|s| u.preferences.matches(&s.league, &s.name))
+                        .or_else(|| u.summaries.first())
                         .map(|s| s.name.clone())
                         .unwrap_or_default();
                     u.pick();
@@ -178,6 +193,10 @@ impl Assistant {
                     u.selected = true;
                     self.compare_gear(ctx);
                 }
+            }
+            Answer::Preferences(preferences) => {
+                self.upgrade.preferences = preferences;
+                self.upgrade.launch.status = None;
             }
             Answer::Roster(roster) => {
                 self.upgrade.roster = Some(roster);
@@ -222,6 +241,8 @@ impl Assistant {
                 self.upgrade.summaries = summaries;
                 self.upgrade.summaries.retain(|v| v.name != s.name);
                 self.upgrade.name = s.name.clone();
+                self.upgrade.preferences.select(&s.league, &s.name);
+                self.upgrade.launch.status = None;
                 self.upgrade.summaries.insert(0, s);
                 self.upgrade.pick();
                 if !ids.is_empty() {
@@ -317,7 +338,7 @@ impl Assistant {
             return;
         };
         let account = self.upgrade.account.clone();
-        let ticket = self.upgrade.selection.ticket();
+        let ticket = self.upgrade.selection.ticket().desktop(Action::Select);
         self.job(ctx, move |home| {
             let result = snapshots::save_current(
                 &home,
@@ -337,7 +358,7 @@ impl Assistant {
         let Some(s) = self.upgrade.current().cloned() else {
             return;
         };
-        let ticket = self.upgrade.selection.ticket();
+        let ticket = self.upgrade.selection.ticket().desktop(Action::Select);
         if undo {
             self.job(ctx, move |home| {
                 let restored = snapshots::undo(
@@ -371,12 +392,7 @@ impl Assistant {
                 old.revision == s.revision,
                 "The selected character changed. Reopen Account."
             );
-            let member = old.body.link.as_ref().context("Add this character first")?;
-            let p = runtime.run(&home, |worker| {
-                snapshots::download(&account, member, Some(&old), worker)
-            })?;
-            let saved =
-                snapshots::save_current(&home, &p, Some(&account), &ticket, storage::now())?;
+            let saved = launch::sync(&home, &account, &runtime, &old, &ticket)?;
             let message = if saved.duplicate {
                 "Already current. Previous undo point kept."
             } else {
@@ -390,6 +406,13 @@ impl Assistant {
         })
     }
     pub(super) fn upgrade_controls(&mut self, ui: &mut Ui, r: Rect) {
+        if self.upgrade.launch_pending() {
+            ui.put(
+                r.shrink(16.),
+                Label::new("Checking the last character for launch sync…"),
+            );
+            return;
+        }
         let x = r.left() + 16.;
         let edge = r.right() - 16.;
         let y = r.top() + 37.;
@@ -535,6 +558,7 @@ mod tests {
             Answer::Ready(
                 vec![initial.summary()?],
                 Some(Arc::new(Account::local(home.path()))),
+                Preferences::default(),
             ),
         );
         app.upgrade.estimates = true;
@@ -634,8 +658,12 @@ mod packaged {
             output.platform_output.commands.is_empty(),
             "Unexpected system action"
         );
+        finish(ctx, app, name)
+    }
+
+    fn finish(ctx: &Context, app: &mut Assistant, name: &str) -> Result<()> {
         let start = Instant::now();
-        while app.busy {
+        while app.busy || app.upgrade.launch_pending() {
             ensure!(
                 start.elapsed() < Duration::from_secs(90),
                 "Desktop timed out on {name}"
@@ -659,8 +687,65 @@ mod packaged {
         Ok(())
     }
 
+    fn restart(ctx: &Context, home: &Path, account: &Arc<Account>) -> Result<Assistant> {
+        let mut app = Assistant::empty(ctx, home.into());
+        app.upgrade.account = Some(account.clone());
+        app.startup(ctx);
+        finish(ctx, &mut app, "Launch")?;
+        Ok(app)
+    }
+
     fn current(home: &Path) -> Result<snapshots::Snapshot> {
         snapshots::require(&storage::open(home, false)?, "Practice", "Example")
+    }
+
+    fn save_local(home: &Path, league: &str, name: &str, at: i64) -> Result<()> {
+        let preview = snapshots::local(league, name, None, crate::engine::DEMO, None)?;
+        snapshots::commit(
+            &mut storage::open(home, true)?,
+            &preview,
+            None,
+            &snapshots::Selection::default().ticket(),
+            at,
+        )?;
+        Ok(())
+    }
+
+    #[test]
+    fn last_selection_survives_restart_and_local_characters_stay_offline() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let home = dir.path();
+        let (account, calls) = crate::account::tests::linked_run(home, false);
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let app = restart(&ctx, home, &account)?;
+        assert!(!storage::database(home).exists());
+        drop(app);
+        save_local(home, "Practice", "Older", 10)?;
+        save_local(home, "Practice", "Newer", 20)?;
+        let mut app = restart(&ctx, home, &account)?;
+        activate(&ctx, &mut app, "Account")?;
+        assert_eq!(app.upgrade.name, "Newer");
+        assert_eq!(app.upgrade.preferences, Preferences::default());
+        activate(&ctx, &mut app, "Sync last character on launch")?;
+        activate(&ctx, &mut app, "Saved character · Newer")?;
+        activate(&ctx, &mut app, "Older ·")?;
+        assert_eq!(app.upgrade.name, "Older");
+        drop(app);
+        let before = fs::read(storage::database(home))?;
+        let mut app = restart(&ctx, home, &account)?;
+        assert!(app.upgrade.launch.status.is_none());
+        activate(&ctx, &mut app, "Upgrade Check")?;
+        assert_eq!(app.upgrade.name, "Older");
+        assert!(app.upgrade.preferences.sync_on_launch);
+        assert!(app.upgrade.preferences.matches("Practice", "Older"));
+        assert_eq!(calls(), ["grant"]);
+        assert_eq!(fs::read(storage::database(home))?, before);
+        activate(&ctx, &mut app, "Open Account")?;
+        activate(&ctx, &mut app, "Sync last character on launch")?;
+        let prefs = Preferences::load(&storage::open(home, false)?)?;
+        assert!(!prefs.sync_on_launch && prefs.matches("Practice", "Older"));
+        Ok(())
     }
 
     #[test]
@@ -677,12 +762,15 @@ mod packaged {
             dir.join("selection.json"),
             serde_json::to_vec(&serde_json::json!({"active":id,"previous":null}))?,
         )?;
-        let (account, trace) = crate::account::tests::linked_run(home);
+        let (account, trace) = crate::account::tests::linked_run(home, true);
         let ctx = Context::default();
         ctx.enable_accesskit();
         let mut app = Assistant::empty(&ctx, home.into());
         app.page = Page::Account;
-        app.upgrade_reply(&ctx, Answer::Ready(vec![], Some(account.clone())));
+        app.upgrade_reply(
+            &ctx,
+            Answer::Ready(vec![], Some(account.clone()), Preferences::default()),
+        );
         frame(&ctx, &mut app, 724, 480, vec![])
             .textures_delta
             .clear();
@@ -766,6 +854,135 @@ mod packaged {
         assert!(app.notice.is_none(), "{:?}", app.notice);
         assert_eq!(fs::read(storage::database(home))?, saved);
         assert_eq!(trace().len(), 6);
+        drop(app);
+        check_launch(home, life(&synced))?;
+        println!(
+            "Synthetic consent, renewal, roster, preview, save, manual and launch sync, both rings, rejection, Undo, cancellation, changed selection and sign-out passed"
+        );
+        Ok(())
+    }
+
+    fn check_launch(home: &Path, expected_life: f64) -> Result<()> {
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let saved = fs::read(storage::database(home))?;
+        let revision = current(home)?.revision;
+
+        // A remembered login and an existing character do not opt a player in.
+        let (restored, calls) = crate::account::tests::linked_run(home, false);
+        let mut app = restart(&ctx, home, &restored)?;
+        activate(&ctx, &mut app, "Account")?;
+        assert!(!app.upgrade.preferences.sync_on_launch);
+        assert!(app.upgrade.preferences.matches("Practice", "Example"));
+        assert_eq!(fs::read(storage::database(home))?, saved);
+        activate(&ctx, &mut app, "Sync last character on launch")?;
+        assert!(app.upgrade.preferences.sync_on_launch);
+        assert_eq!(calls(), ["grant"]);
+        drop(app);
+
+        // Neither another recent import nor a namesake in a different league
+        // may divert the launch request. Quick Loot keeps its own last league.
+        save_local(home, "Practice", "Newer", storage::now() + 1)?;
+        save_local(home, "Other", "Example", storage::now() + 2)?;
+        let (other, other_calls) =
+            crate::account::tests::recorded_session(home, false, "different-subject");
+        let app = restart(&ctx, home, &other)?;
+        assert!(matches!(&app.upgrade.launch.status, Some(Err(e))
+            if e.contains(&crate::account::Failure::Identity.to_string())));
+        assert_eq!(other_calls(), ["grant"]);
+        assert!(other.remembered());
+        drop(app);
+        let mut app = restart(&ctx, home, &restored)?;
+        assert_eq!(app.page, Page::Quick);
+        assert_eq!(app.league, "Other");
+        assert!(
+            matches!(app.upgrade.launch.status, Some(Ok(_))),
+            "{:?}",
+            app.upgrade.launch.status
+        );
+        assert_eq!(&calls()[..2], ["grant", "refresh"]);
+        assert_eq!(calls().len(), 3);
+        assert!(calls()[2].ends_with("/character/poe2/Example"));
+        let automatic = current(home)?;
+        assert_eq!(automatic.revision, revision + 1);
+        assert_eq!(
+            automatic.body.totals.as_ref().unwrap().stat("life"),
+            Some(expected_life)
+        );
+        assert!(automatic.undo);
+        let db = storage::open(home, false)?;
+        assert_eq!(snapshots::require(&db, "Other", "Example")?.revision, 1);
+        assert_eq!(snapshots::require(&db, "Practice", "Newer")?.revision, 1);
+        drop(db);
+        app.set_league(&ctx, "Practice".into());
+        app.switch(&ctx, Page::Account);
+        finish(&ctx, &mut app, "Return to Account")?;
+        assert_eq!(app.upgrade.name, "Example");
+        assert!(app.upgrade.roster.is_none());
+        assert_eq!(calls().len(), 3);
+        drop(app);
+
+        // A rejected download must leave both the saved data and Undo intact.
+        let saved = fs::read(storage::database(home))?;
+        let app = restart(&ctx, home, &restored)?;
+        assert!(matches!(&app.upgrade.launch.status, Some(Err(e)) if e.contains("Squire")));
+        assert_eq!(fs::read(storage::database(home))?, saved);
+        assert_eq!(calls().len(), 4);
+        drop(app);
+
+        // Hold the write slot until the request starts so both races are deterministic.
+        let in_flight = || -> Result<Assistant> {
+            let before = calls().len();
+            let mut app = Assistant::empty(&ctx, home.into());
+            app.upgrade.account = Some(restored.clone());
+            app.startup(&ctx);
+            let start = Instant::now();
+            while calls().len() == before && app.upgrade.launch_pending() {
+                ensure!(
+                    start.elapsed() < Duration::from_secs(90),
+                    "Sync did not start"
+                );
+                app.pump(&ctx);
+                std::thread::sleep(Duration::from_millis(6));
+            }
+            assert_eq!(calls().len(), before + 1);
+            Ok(app)
+        };
+        let mut db = storage::open(home, true)?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let mut app = in_flight()?;
+        app.switch(&ctx, Page::Account);
+        tab_to(&ctx, &mut app, "Cancel");
+        keyboard(&ctx, &mut app, Key::Enter, Modifiers::NONE);
+        assert!(app.upgrade.launch.cancelling);
+        tx.commit()?;
+        finish(&ctx, &mut app, "Cancel launch sync")?;
+        assert!(matches!(&app.upgrade.launch.status, Some(Err(e)) if e.contains("cancelled")));
+        assert_eq!(fs::read(storage::database(home))?, saved);
+        drop(app);
+
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let mut app = in_flight()?;
+        let mut prefs = Preferences::load(&tx)?;
+        prefs.select("Other", "Example");
+        prefs.save(&tx)?;
+        tx.commit()?;
+        finish(&ctx, &mut app, "Changed launch target")?;
+        assert!(
+            matches!(&app.upgrade.launch.status, Some(Err(e)) if e.contains("setting changed"))
+        );
+        assert_eq!(current(home)?.revision, automatic.revision);
+        assert_eq!(Preferences::load(&db)?, prefs);
+        drop(app);
+
+        prefs.select("Practice", "Example");
+        prefs.save(&db)?;
+        restored.sign_out()?;
+        let saved = fs::read(storage::database(home))?;
+        let app = restart(&ctx, home, &restored)?;
+        assert!(app.upgrade.launch.status.is_none());
+        assert_eq!(calls().len(), 6);
+        assert_eq!(fs::read(storage::database(home))?, saved);
         for token in [
             "synthetic-subject-17",
             "never-save",
@@ -778,9 +995,6 @@ mod packaged {
                 "Credential marker persisted"
             );
         }
-        println!(
-            "Synthetic consent, restart, renewal, roster, preview, save, one-request sync, both rings, rejection, Undo and sign-out passed"
-        );
         Ok(())
     }
 }

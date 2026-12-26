@@ -427,9 +427,20 @@ fn selected_character_uses_a_single_encoded_path_segment_and_same_account() {
     assert!(a.for_current(0, &member.account, || Ok(())).is_err());
 }
 
-/// A grant, renewal, roster and three responses. Never launch a browser or
-/// a listener in a desktop test. The loopback protocol has its own tests.
-pub(crate) fn linked_run(home: &Path) -> (Arc<Account>, impl Fn() -> Vec<String> + use<>) {
+/// Restore a disposable sign-in. Only an interactive import requests a roster
+/// and preview before the first sync. No browser, listener or Windows login.
+pub(crate) fn linked_run(
+    home: &Path,
+    import: bool,
+) -> (Arc<Account>, impl Fn() -> Vec<String> + use<>) {
+    recorded_session(home, import, "synthetic-subject-17")
+}
+
+pub(crate) fn recorded_session(
+    home: &Path,
+    import: bool,
+    subject: &str,
+) -> (Arc<Account>, impl Fn() -> Vec<String> + use<>) {
     let mut profile = fixture();
     profile["realm"] = json!("pc");
     profile["class"] = json!("Ranger1");
@@ -446,20 +457,26 @@ pub(crate) fn linked_run(home: &Path) -> (Arc<Account>, impl Fn() -> Vec<String>
     for field in ["equipment", "jewels", "skills", "passives"] {
         row.as_object_mut().unwrap().remove(field);
     }
-    let mut rotated = token("second", "synthetic-subject-17");
+    let mut rotated = token("second", subject);
     rotated["expires_in"] = json!(36000);
     let mut changed = profile.clone();
     changed["equipment"][0]["explicitMods"] = json!(["+60 to maximum Life"]);
     let mut unsupported = changed.clone();
     unsupported["squire"] = json!([{"id":"unsupported"}]);
-    let (_, fake) = setup(vec![
-        ok(token("first", "synthetic-subject-17")),
-        ok(rotated),
-        ok(json!({"characters":[row]})),
-        ok(json!({"character":profile})),
+    let mut replies = vec![ok(token("first", subject)), ok(rotated)];
+    if import {
+        replies.extend([
+            ok(json!({"characters":[row]})),
+            ok(json!({"character":profile})),
+        ]);
+    }
+    replies.extend([
         ok(json!({"character":changed})),
         ok(json!({"character":unsupported})),
+        ok(json!({"character":changed})),
+        ok(json!({"character":profile})),
     ]);
+    let (_, fake) = setup(replies);
     let credentials = Arc::new(TestCredentials::default());
     let open = || {
         Account::new(Some(reg()), fake.clone())

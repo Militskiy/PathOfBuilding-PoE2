@@ -11,7 +11,7 @@ PoE2 Optimizer is an independent fork of [Path of Building 2 Community](https://
 
 Try the [native crafting planner](docs/assistant/CRAFTING.md) with **Alt+8**. Import item JSON, select your targets, compare per-use odds, and rehearse a route offline. The [desktop guide](docs/assistant/README.md) links to the [command inventory](docs/assistant/PARITY.md), [planning tools](docs/assistant/PLANNING.md), [opt-in migration](docs/assistant/MIGRATION.md) and [verified results](docs/assistant/PROGRESS.md).
 
-Try the [offline sample and gear checks](docs/assistant/BUILD.md#character-and-gear-checks) from a local build. Use **Account** (**Alt+9**) for Path of Exile sign-in, character selection, sync and Undo. [Account notes](docs/assistant/GGG.md) describe the public-client warning, read-only scope and synthetic verification. See [market setup](docs/assistant/MARKET.md) to check trade links, catalog coverage and saved prices offline.
+Try the [offline sample and gear checks](docs/assistant/BUILD.md#character-and-gear-checks) from a local build. Use **Account** (**Alt+9**) for Path of Exile sign-in, character selection, sync and Undo. Enable **Sync last character on launch** there to refresh your selected linked character when you open the app. [Account notes](docs/assistant/GGG.md) describe the public-client warning, read-only scope and synthetic verification. See [market setup](docs/assistant/MARKET.md) to check trade links, catalog coverage and saved prices offline.
 
 For development, start on `main` in the `PoE2-optimizer` Git root. See [parallel worktrees and upstream sync](docs/assistant/DEVELOPMENT.md).
 

@@ -10,6 +10,14 @@ Open **Account** with **Alt+9**, even before choosing a league. Use **Load chara
 
 Rust handles authorization, HTTP, token lifecycle, roster selection, validation, persistence and errors. Pass the validated character directly to the fork's Lua importer for calculations. Complete this workflow in one installation without shared download files, window monitoring, pasted codes or manual XML saves. Keep account credentials out of Lua.
 
+### Sync on launch
+
+Select a saved character in **Account** and turn on **Sync last character on launch**. The setting is off by default and belongs to the current data folder. Enabling it targets the displayed character. Selecting, saving, manually syncing or restoring a character sets the next target by name and league. Browsing the roster, previewing a build or changing the Quick Loot league leaves the target alone.
+
+At launch the desktop checks the saved selection once. A linked character with a matching saved login can renew that login and request the character directly. This step never opens a browser or downloads the roster. A signed-out profile, a local build or the Practice sample skips the request. Quick Loot stays usable while the check runs. Open Account to see the result or cancel the pending update.
+
+The normal import and Undo checks apply. The save transaction also verifies that sync is still enabled and the same character is still selected. A failed or cancelled update keeps the existing snapshot and Undo point. Sign in again if required and use **Sync character** to retry.
+
 ## Native sign-in
 
 Use the [OAuth protocol reference](https://www.pathofexile.com/developer/docs/authorization) for the sign-in flow and the [character API reference](https://www.pathofexile.com/developer/docs/reference#characters-list) for response fields. Test the mapping against the PoB2 revision bundled with the fork.
@@ -51,13 +59,13 @@ The in-app sign-in action opens the system browser. Choose **Cancel** or leave A
 
 The [PoE2 character schema](https://www.pathofexile.com/developer/docs/reference#type-Character) includes an optional `squire` collection. The pinned PoB2 importer has no destination for that equipment. An absent or empty array is supported. A populated array raises an explicit warning and cancels the import. Invalid types are refused. The current pack also omits the extra Impale extraction effect from Maligaro's Perfection. The preview and comparison warn about it.
 
-The [portable checks](DELIVERY.md#clean-install-and-upgrade-tests) combine a synthetic authorization and refresh with the actual packaged Lua worker. They select one roster member, save a validated preview, compare a saved ring in both positions, add unrelated loot and press **Sync character** once after a same-level equipment change. They check the original candidate IDs, refusal of unsupported equipment, byte-for-byte preservation of the database on failure, Undo and sign-out. This does not establish whether the live service will authorize a specific account or whether a future game patch will import correctly.
+The [portable checks](DELIVERY.md#clean-install-and-upgrade-tests) combine a synthetic authorization and refresh with the actual packaged Lua worker. They select one roster member, save a validated preview, compare a saved ring in both positions, add unrelated loot and press **Sync character** once after a same-level equipment change. They check the original candidate IDs, refusal of unsupported equipment, byte-for-byte preservation of the database on failure, Undo and sign-out. Restarts cover an opt-in refresh, a different login, cancellation and another window changing the target. This does not establish whether the live service will authorize a specific account or whether a future game patch will import correctly.
 
 ## Desktop sign-in and preview in 0.1.1
 
 The switch to PoE2 Optimizer preserves the `PoE2 Assistant/GGG/` credential prefix and the profile-based lookup. Keep the same data home and Windows user when following the [first upgrade](DELIVERY.md#first-upgrade-from-poe2-assistant). Never export or rename a credential.
 
-Authorize once after upgrading from 0.1.0. Windows Credential Manager holds a generic credential for the current Windows user, app profile, public client, callback configuration and scope on this PC. Its contents are the renewable token, the account hash and the validated loopback address. Each new process starts without an access token. Opening the picker or choosing Sync renews the login on demand. In 0.1.1 local previews and CLI commands leave the saved desktop login alone. Sign out removes the record. The app never reads another PoB installation.
+Authorize once after upgrading from 0.1.0. Windows Credential Manager holds a generic credential for the current Windows user, app profile, public client, callback configuration and scope on this PC. Its contents are the renewable token, the account hash and the validated loopback address. Each new process starts without an access token. Loading the roster or choosing Sync character can renew the login. Starting with 0.1.5, the optional launch sync can also renew it. Local previews and CLI commands leave the saved desktop login alone. Sign out removes the record. The app never reads another PoB installation.
 
 An expired grant, invalid scope or changed subject ends the login. A transient connection failure preserves it for a later retry. The two empty profile locks serialize renewal and changes to the Windows credential. Each write checks the previously observed credential so another window cannot restore a stale grant. The UI warns when Windows storage is unavailable or GGG does not issue a renewal. No file fallback exists.
 

@@ -242,12 +242,20 @@ fn preview() {
                 if name == "long-name" {
                     summary.name = "ExperimentingWithTheLongestCharacterName".into();
                     app.league = "A long private league name · 装備 Ω · Сезон".into();
+                    summary.league.clone_from(&app.league);
                     app.leagues = vec![app.league.clone()];
                 }
+                let mut preferences = crate::snapshots::desktop::Preferences::default();
                 let account = if matches!(name, "account" | "roster" | "syncing" | "long-name") {
                     summary.linked = true;
                     summary.origin = crate::snapshots::Origin::Official;
-                    crate::account::tests::desktop_fixture()
+                    if matches!(name, "account" | "long-name") {
+                        preferences.select(&app.league, &summary.name);
+                        preferences.sync_on_launch = true;
+                        crate::account::tests::linked_run(home.path(), false).0
+                    } else {
+                        crate::account::tests::desktop_fixture()
+                    }
                 } else {
                     Arc::new(crate::account::Account::local(home.path()))
                 };
@@ -258,7 +266,10 @@ fn preview() {
                 } else {
                     vec![summary]
                 };
-                app.upgrade_reply(&ctx, super::upgrade::Answer::Ready(saved, Some(account)));
+                app.upgrade_reply(
+                    &ctx,
+                    super::upgrade::Answer::Ready(saved, Some(account), preferences),
+                );
                 app.table = comparison.clone();
                 if name == "syncing" {
                     app.busy = true;
@@ -742,6 +753,7 @@ fn keyboard_tabs_activate_and_restore_named_controls_at_minimum_size() {
         super::upgrade::Answer::Ready(
             vec![],
             Some(Arc::new(crate::account::Account::local(dir.path()))),
+            Default::default(),
         ),
     );
     keyboard(&ctx, &mut app, Key::Num9, Modifiers::ALT);
@@ -783,6 +795,7 @@ fn scaled_desktops_can_reach_all_pages_and_selected_values_without_input_side_ef
                     super::upgrade::Answer::Ready(
                         vec![],
                         Some(Arc::new(crate::account::Account::local(dir.path()))),
+                        Default::default(),
                     ),
                 );
                 "Sign in with Path of Exile"
@@ -822,6 +835,10 @@ fn scaled_desktops_can_reach_all_pages_and_selected_values_without_input_side_ef
             let update = response.platform_output.accesskit_update.unwrap();
             let labels: Vec<_> = update.nodes.iter().filter_map(|(_, n)| n.label()).collect();
             assert!(labels.contains(&page.title()));
+            assert_eq!(
+                labels.contains(&"Sync last character on launch"),
+                page == Page::Account
+            );
             if page == Page::Upgrade {
                 for action in [
                     "Add character",
@@ -851,6 +868,7 @@ fn scaled_desktops_can_reach_all_pages_and_selected_values_without_input_side_ef
                 super::upgrade::Answer::Ready(
                     vec![s],
                     Some(Arc::new(crate::account::Account::local(dir.path()))),
+                    Default::default(),
                 ),
             );
             tab_to(&ctx, &mut app, "Saved snapshot details");

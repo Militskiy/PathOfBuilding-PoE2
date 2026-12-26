@@ -365,8 +365,9 @@ impl Assistant {
             return;
         }
         let mut action = None;
-        let can_install = !matches!(self.page, Page::Account | Page::Upgrade)
-            || !(self.busy || self.upgrade.reviewing());
+        let can_install = !self.upgrade.launch_pending()
+            && (!matches!(self.page, Page::Account | Page::Upgrade)
+                || !(self.busy || self.upgrade.reviewing()));
         let close = modal(
             ctx,
             Id::unique("updates"),

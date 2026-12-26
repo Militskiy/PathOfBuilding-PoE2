@@ -1,6 +1,7 @@
 //! Build preview, optimistic commit and one-step undo. The network and calculator
 //! never run with a SQLite transaction open.
 pub mod bookmark;
+pub(crate) mod desktop;
 pub mod edits;
 mod verify;
 use crate::{
@@ -466,18 +467,23 @@ impl Selection {
         *v = v.wrapping_add(1)
     }
     pub fn ticket(&self) -> Ticket {
-        Ticket(
-            self.clone(),
-            *self.0.lock().unwrap_or_else(|e| e.into_inner()),
-        )
+        Ticket {
+            selection: self.clone(),
+            generation: *self.0.lock().unwrap_or_else(|e| e.into_inner()),
+            desktop: None,
+        }
     }
 }
-pub struct Ticket(Selection, u64);
+pub struct Ticket {
+    selection: Selection,
+    generation: u64,
+    desktop: Option<desktop::Action>,
+}
 impl Ticket {
     fn with_current<T>(&self, save: impl FnOnce() -> Result<T>) -> Result<T> {
-        let selected = self.0.0.lock().unwrap_or_else(|e| e.into_inner());
+        let selected = self.selection.0.lock().unwrap_or_else(|e| e.into_inner());
         ensure!(
-            *selected == self.1,
+            *selected == self.generation,
             "Selection changed. Discarded the late reply."
         );
         save()
@@ -551,6 +557,7 @@ pub fn commit(
             && old.as_ref().and_then(|s| s.body.link.as_ref()) == preview.prior_link.as_ref(),
         "The saved character changed. Refresh the preview to include those edits."
     );
+    ticket.apply_desktop(&tx, league, name)?;
     if let Some(labels) = &preview.passive_labels {
         storage::save(
             &tx,
@@ -579,7 +586,10 @@ pub fn commit(
         edits::reconcile(&tx, league, name, &preview.body, at)?;
         edits::log_import(&tx, league, name, old.as_ref(), &preview.body, at)?;
     }
-    storage::touch(&tx, league, at)?;
+    if !matches!(ticket.desktop, Some(desktop::Action::Launch)) {
+        // A background sync must not change the league opened by Quick Loot.
+        storage::touch(&tx, league, at)?;
+    }
     let snapshot = require(&tx, league, name)?;
     ticket.with_current(|| {
         if preview.body.origin == Origin::Official {
@@ -621,6 +631,7 @@ pub fn undo(
         serde_json::json!({"revision":revision}),
     )?;
     let out = require(&tx, league, name)?;
+    ticket.apply_desktop(&tx, league, name)?;
     ticket.with_current(|| Ok(tx.commit()?))?;
     Ok(out)
 }
