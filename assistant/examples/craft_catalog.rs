@@ -2,9 +2,11 @@
 //! Usage: cargo run --example craft_catalog -- HOME OUTPUT
 use anyhow::{Context, Result, ensure};
 use flate2::{Compression, write::ZlibEncoder};
+use mlua::{Lua, LuaSerdeExt, Table};
 use pob2_optimizer::catalog;
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -63,6 +65,20 @@ fn main() -> Result<()> {
         [],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
+    // Resolve only exact metadata paths from the fork's generated Lua table.
+    // Read it at projection time so the planner does not initialise PoB at runtime.
+    let lua = Lua::new();
+    let input =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/Data/Essence.lua"))?
+            .replace("\r\n", "\n");
+    let essence_sha = hex::encode(Sha256::digest(input.as_bytes()));
+    let source: Table = lua
+        .load(&input)
+        .eval()
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let mut essences = BTreeMap::new();
+    let mut augments = BTreeMap::new();
+    let mut descriptions = BTreeMap::new();
     let mut bases = BTreeMap::new();
     let mut pools = BTreeMap::new();
     let mut materials = BTreeMap::new();
@@ -132,6 +148,40 @@ fn main() -> Result<()> {
         } else {
             continue;
         };
+        let description = catalog::plain(data["properties"]["description"].as_str().unwrap_or(""));
+        if kind == "Essence" {
+            if let Some(record) = source
+                .get::<Option<Table>>(id.as_str())
+                .map_err(|e| anyhow::anyhow!("{e}"))?
+            {
+                let info: Value = lua
+                    .from_value(mlua::Value::Table(record))
+                    .map_err(|e| anyhow::anyhow!("{e}"))?;
+                if info["name"] == name && info["mods"].is_object() {
+                    essences.insert(name.clone(), info["mods"].clone());
+                }
+            }
+        } else if matches!(kind, "Rune" | "Augment")
+            && let Some(data) = catalog::by_id(&db, "augments", &id)?
+        {
+            let mut labels = BTreeMap::new();
+            for (key, row) in data["categories"].as_object().into_iter().flatten() {
+                let lines: Vec<String> = row["stat_text"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|s| s.as_str())
+                    .map(catalog::plain)
+                    .collect();
+                if !lines.is_empty() {
+                    labels.insert(key, lines);
+                }
+            }
+            augments.insert(name.clone(),json!({"effects":labels,"level":data["required_level"].as_u64().unwrap_or(1),"limit":data["limit"]}));
+        }
+        if !description.is_empty() {
+            descriptions.insert(name.clone(), description);
+        }
         materials.insert(id, json!([kind, name]));
     }
     ensure!(
@@ -139,7 +189,14 @@ fn main() -> Result<()> {
         "Unexpected catalog"
     );
     let total: usize = pools.values().map(Vec::len).sum();
-    let data = json!({"version":version,"source":serde_json::from_str::<Value>(&provenance)?["sha256"],
+    println!(
+        "{} matched Essence records from {}, {} augments, {} descriptions",
+        essences.len(),
+        essence_sha,
+        augments.len(),
+        descriptions.len()
+    );
+    let data = json!({"essence_sha":essence_sha,"essences":essences,"augments":augments,"descriptions":descriptions,"version":version,"source":serde_json::from_str::<Value>(&provenance)?["sha256"],
         "bases":bases,"pools":pools,"materials":materials});
     let mut z = ZlibEncoder::new(Vec::new(), Compression::best());
     serde_json::to_writer(&mut z, &data)?;

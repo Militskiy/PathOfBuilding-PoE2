@@ -6,7 +6,9 @@ use flate2::read::ZlibDecoder;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, io::Read, path::Path, sync::LazyLock};
 
-pub const RULES: &str = "1.0.1.2.2/1";
+pub const RULES: &str = "1.0.1.2.2/2";
+pub const ESSENCE_REVISION: &str =
+    "2b7042ffe24cf53f35033355e50ffedd336389f0efa4f37861d85c3517402412";
 pub const REVISION: &str = "c14083d742bdd069946ae201381389bbcf9848dd";
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Base {
@@ -45,7 +47,17 @@ impl Modifier {
     }
 }
 #[derive(Deserialize)]
+pub struct Augment {
+    pub level: u32,
+    pub limit: serde_json::Value,
+    pub effects: BTreeMap<String, Vec<String>>,
+}
+#[derive(Deserialize)]
 pub struct Library {
+    pub essence_sha: String,
+    pub essences: BTreeMap<String, BTreeMap<String, String>>,
+    pub augments: BTreeMap<String, Augment>,
+    pub descriptions: BTreeMap<String, String>,
     pub version: String,
     pub source: BTreeMap<String, String>,
     pub materials: BTreeMap<String, (String, String)>,
@@ -98,7 +110,7 @@ impl Library {
     }
     pub fn check_catalog(&self, home: &Path) -> Result<()> {
         ensure!(
-            RULES.split('/').next() == Some(&self.version),
+            RULES.split('/').next() == Some(&self.version) && self.essence_sha == ESSENCE_REVISION,
             "Rule version mismatch"
         );
         if let Some(db) = catalog::open(home)? {

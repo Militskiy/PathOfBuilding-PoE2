@@ -118,6 +118,9 @@ fn render_crafting() -> Result<()> {
         ("sword", "sword73", 1280, 828, 1),
         ("boots", "boots", 1450, 900, 1),
         ("one", "one-exalt", 1250, 900, 1),
+        ("guarantee", "boots", 1320, 900, 1),
+        ("materials", "boots", 1280, 828, 1),
+        ("no-proof", "sword82", 960, 675, 1),
         ("compact", "boots", 724, 480, 1),
         ("dpi", "", 900, 660, 2),
     ] {
@@ -134,6 +137,18 @@ fn render_crafting() -> Result<()> {
                 )),
             );
             finish(&ctx, &mut app);
+        }
+        if matches!(name, "guarantee" | "materials" | "no-proof") {
+            app.craft.tab = if name == "materials" {
+                Tab::Supplies
+            } else {
+                Tab::Review
+            };
+            if which == "boots" {
+                app.craft.request.resources = p::Resources::boots_example(&app.league);
+                app.crafting_run(&ctx, None);
+                finish(&ctx, &mut app);
+            }
         }
         let mut paint = || {
             let mut input = RawInput {

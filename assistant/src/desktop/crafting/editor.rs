@@ -549,7 +549,10 @@ impl Form {
                 }
             }
             if ui
-                .add_enabled(report.is_some() && !changed, primary("Review targets"))
+                .add_enabled(
+                    report.is_some() && !changed,
+                    primary("Find guaranteed plan"),
+                )
                 .clicked()
             {
                 self.tab = Tab::Review;
@@ -557,17 +560,6 @@ impl Form {
         });
         if changed {
             *action = Some(Action::Update)
-        }
-    }
-
-    pub(super) fn review_panel(&mut self, ui: &mut Ui) {
-        if let Some(r) = &self.report {
-            section(ui, "Target review", |ui| {
-                ui.label(r.markdown());
-                if ui.button("Back to targets").clicked() {
-                    self.tab = Tab::Targets
-                }
-            });
         }
     }
 }

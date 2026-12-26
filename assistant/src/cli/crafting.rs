@@ -16,6 +16,12 @@ pub struct PlanCraft {
     /// Optional JSON request with goals and choices.
     #[arg(long)]
     pub request: Option<PathBuf>,
+    /// Use the illustrative 3/12/1/2 Ex boots table instead of cached quotes.
+    #[arg(long, conflicts_with = "request")]
+    pub example_prices: bool,
+    /// Set explicit Life and 34% total Fire Resistance as the required goals.
+    #[arg(long,conflicts_with_all=["request","preset"])]
+    pub life: Option<u32>,
     /// Optional explicit target preset for custom JSON.
     #[arg(long,conflicts_with="request",value_parser=["boots","sword","one-exalt"])]
     pub preset: Option<String>,
@@ -38,7 +44,14 @@ impl PlanCraft {
                 Some(which) => p::Goals::for_example(which),
                 None => p::Goals::default(),
             };
-            p::Request { goals }
+            p::Request {
+                goals: self.life.map_or(goals, p::Goals::boots),
+                resources: if self.example_prices {
+                    p::Resources::boots_example(&self.league)
+                } else {
+                    Default::default()
+                },
+            }
         };
         ensure!(!self.league.trim().is_empty(), "Choose a league");
         let report = p::analyze(home, &self.league, &item, &request, &p::Cancel::default())?;

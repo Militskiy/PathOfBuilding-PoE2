@@ -257,7 +257,7 @@ fn finish(mut item: Item) -> Result<Item> {
                 .any(|(kind, name)| matches!(kind.as_str(), "Rune" | "Augment") && name == socket),
             "Unrecognised socket insert. Verify the augment name."
         );
-        if socket != "Desert Rune" || item.spec.class != "Boots" {
+        if super::recipe::socket_effect(&item, socket).is_none() {
             item.restrictions.push(format!(
                 "Unverified augment effect on this class · {socket}"
             ));
@@ -497,10 +497,18 @@ fn ggg(v: &Value) -> Result<Item> {
             item.sockets.iter().any(|s| s != "empty"),
             "An augment effect has no identified insert"
         );
-        if item.spec.class == "Boots" && item.sockets == ["Desert Rune"] {
+        let mut expected: Vec<&str> = item
+            .sockets
+            .iter()
+            .filter_map(|s| super::recipe::socket_effect(&item, s))
+            .collect();
+        if !expected.is_empty() {
+            expected.sort_unstable();
+            let mut observed = mods.iter().map(|x| x.as_str()).collect::<Vec<_>>();
+            observed.sort_unstable();
             ensure!(
-                mods == ["+14% to Fire Resistance"],
-                "Unverified rune values"
+                observed == expected,
+                "Unverified rune values. Check the inserts and their individual effects."
             );
         }
     }

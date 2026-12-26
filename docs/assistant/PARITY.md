@@ -58,3 +58,5 @@ The reference evidence column names the inspected working source or synthetic te
 | Scope | Implementation | Verification |
 | --- | --- | --- |
 | Equipment and targets | Native Crafting, Alt+8, plan-craft JSON and Markdown, four Plan craft entry points, exact or minimum values, item totals, Keep, Improve, May replace, reserved slots and rarity | Supplied Greatswords, Magic boots, rare equipment, ring, grouped hybrid, level thresholds, invalid flags, late responses, catalog and catalog-free profiles |
+
+Guaranteed planning uses a five-step bounded search, branch replay, visible roll conditions and the league exchange book. Pricing and reachability are separate. The boots and Iron Ring examples, patch invalidation, counterexamples and stock limits are covered. See [verified scope](CRAFTING.md#guaranteed-plans-and-materials).

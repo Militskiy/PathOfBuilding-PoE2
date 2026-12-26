@@ -156,8 +156,8 @@ impl Goal {
             add("Implicit".into(), line, None)
         }
         for socket in &item.sockets {
-            if socket == "Desert Rune" && item.spec.class == "Boots" {
-                add("Desert Rune".into(), "+14% to Fire Resistance", None)
+            if let Some(effect) = super::recipe::socket_effect(item, socket) {
+                add(socket.clone(), effect, None)
             }
         }
         terms
@@ -201,6 +201,13 @@ fn stat_key(effect: &str, mut component: usize) -> Option<(String, usize)> {
         component -= n;
     }
     None
+}
+pub(super) fn contributes(reference: &str, index: usize, effect: &str) -> bool {
+    let Some((stat, k)) = stat_key(reference, index) else {
+        return false;
+    };
+    (0..ranges(effect).len())
+        .any(|i| stat_key(effect, i).is_some_and(|(key, n)| k == n && additive(&stat, &key)))
 }
 fn additive(stat: &str, key: &str) -> bool {
     stat == key

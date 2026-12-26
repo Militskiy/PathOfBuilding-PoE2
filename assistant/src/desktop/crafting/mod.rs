@@ -6,6 +6,8 @@ use crate::{
     market::browse::Record,
 };
 mod editor;
+mod guarantees;
+mod supplies;
 #[cfg(test)]
 mod tests;
 
@@ -15,6 +17,7 @@ enum Tab {
     Base,
     Targets,
     Review,
+    Supplies,
 }
 
 #[derive(Default)]
@@ -23,6 +26,8 @@ pub(super) struct Form {
     tab: Tab,
     raw: String,
     draft: editor::Draft,
+    store: supplies::Editor,
+    branch: usize,
     assumption: Option<(String, u32, bool)>,
     item: Option<p::Item>,
     request: p::Request,
@@ -44,7 +49,16 @@ enum Start {
 impl Start {
     fn parse(self, home: &std::path::Path, league: &str) -> Result<(p::Item, String, p::Request)> {
         let item = match self {
-            Self::Json(raw, goals) => return Ok((p::read_item(&raw)?, raw, p::Request { goals })),
+            Self::Json(raw, goals) => {
+                return Ok((
+                    p::read_item(&raw)?,
+                    raw,
+                    p::Request {
+                        goals,
+                        ..Default::default()
+                    },
+                ));
+            }
             Self::Copy(raw) => p::item_from_copy(&raw)?,
             Self::Stored { owner, id } => {
                 let d = history::get(&storage::open(home, false)?, league, &owner, id, true)?;
@@ -117,7 +131,9 @@ impl Assistant {
         let state = &mut self.craft;
         state.problem = None;
         state.report = None;
+        state.branch = 0;
         if start.is_some() {
+            state.store = Default::default();
             state.item = None;
             state.tab = Tab::Base;
             state.assumption = None;
@@ -186,7 +202,8 @@ impl Assistant {
             for (tab, label) in [
                 (Tab::Base, "Base item"),
                 (Tab::Targets, "Targets"),
-                (Tab::Review, "Review"),
+                (Tab::Review, "Plan"),
+                (Tab::Supplies, "Materials"),
             ] {
                 let enabled = tab == Tab::Base || state.item.is_some();
                 let active = tab == state.tab;
@@ -229,7 +246,8 @@ impl Assistant {
                 match state.tab {
                     Tab::Base => state.base_panel(ui, busy, &mut action),
                     Tab::Targets => state.target_panel(ui, &mut action),
-                    Tab::Review => state.review_panel(ui),
+                    Tab::Review => state.review_panel(ui, &mut action),
+                    Tab::Supplies => state.supply_panel(ui, &self.league, &mut action),
                 }
                 ui.add_space(12.);
                 reveal_focus(ui);

@@ -317,3 +317,9 @@ The eighth native page and `plan-craft` work from a checked item copy with a sel
 Verified all four entry points, no mutation of the stored drop, late replies, keyboard navigation, scaled pages and six synthetic offscreen states. The catalog-free case checks the empty price table and exercises a supplied base row. A separate run uses the installed index. Byte comparisons matched the supplied fixtures. Standalone debug CLI calls including process launch took 2,020 ms then 381–392 ms on this host. This measures neither a warm in-app edit nor release performance.
 
 Editor gate passed format, locked offline checks, all-target Clippy with warnings denied, 127 Rust tests, the signed calculator harness and eight focused checks with a real game catalog. Seven opt-in tests were skipped by the standard suite.
+
+## Crafting guarantees and supplies · 26 December
+
+The bounded solver and separate replay pass check all covered outcomes. Verified 80 Life and 34% total Fire at the supplied illustrative 6 ex, 90 Life at 15 ex, and a +100 counterexample to +110. Warm debug solves including replay took 9.0 and 7.8 ms across 24 states. Other checks covered a ring, reserved stock, cap zero, price direction and expiry, patch mismatches and observable roll branches. A five-roll fire example splits into three insert continuations and two finished results. Altered preconditions, removed or invisible branches and altered effects failed verification.
+
+The generation tool joined 82 Essence IDs and names to PoB2, with two other records listed only. The standard promotion text applies to 57 before class and group checks. The index includes 319 augment definitions. The affected gate passed formatting, locked check, warnings-denied Clippy, 59 library tests, three console tests and 12 focused checks including offscreen rendering. No game actions, account or clipboard reads.

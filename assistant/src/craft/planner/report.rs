@@ -1,4 +1,6 @@
-use super::{Eligibility, Goals, Item, Line, REVISION, RULES, library};
+use super::{
+    Book, Eligibility, Goals, Item, Line, Proof, REVISION, RULES, Resources, library, proof,
+};
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
@@ -29,6 +31,7 @@ impl Cancel {
 #[serde(default, deny_unknown_fields)]
 pub struct Request {
     pub goals: Goals,
+    pub resources: Resources,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Report {
@@ -43,6 +46,10 @@ pub struct Report {
     pub conflicts: Vec<String>,
     pub warnings: Vec<String>,
     pub finished: bool,
+    pub proof: Proof,
+    pub methods: Vec<super::Recipe>,
+    pub quotes: std::collections::BTreeMap<String, super::Quote>,
+    pub pricing_warning: Option<String>,
 }
 impl Report {
     pub fn markdown(&self) -> String {
@@ -94,6 +101,7 @@ impl Report {
         for issue in self.conflicts.iter().chain(&self.warnings) {
             let _ = writeln!(out, "- Review · {issue}");
         }
+        self.proof_text(&mut out);
         let _ = writeln!(
             out,
             "\nRules {} · PoB2 {} · item {}",
@@ -123,6 +131,14 @@ pub fn analyze(
     let finished = conflicts.is_empty() && warnings.is_empty() && goals.met(item);
     let protected = goals.protected(item);
     let fingerprint = item.fingerprint();
+    let book = Book::read(
+        home,
+        league,
+        &request.resources,
+        crate::storage::now(),
+        cancel,
+    )?;
+    let proof = proof::prove(item, request, &book, &warnings, &conflicts, cancel)?;
     cancel.check()?;
     Ok(Report {
         league: league.into(),
@@ -136,5 +152,102 @@ pub fn analyze(
         conflicts,
         warnings,
         finished,
+        proof,
+        methods: super::ingredients(item, goals),
+        quotes: book.quotes,
+        pricing_warning: book.warning,
     })
+}
+
+impl Report {
+    fn proof_text(&self, out: &mut String) {
+        let proof = &self.proof;
+        let _ = writeln!(
+            out,
+            "\n## {}\n\n{}\n\n{}\n\nBound {} actions · {} states · {} choices · shopping budget {}",
+            proof.status.label(),
+            proof.note(),
+            proof.scope,
+            proof.bound,
+            proof.visited,
+            proof.considered,
+            self.request.resources.shown_cap()
+        );
+        if self.request.resources.example {
+            out.push_str("\nIllustrative prices only. No market data or availability claim.\n");
+        }
+        if let Some(w) = &self.pricing_warning {
+            let _ = writeln!(out, "- {w}");
+        }
+        if let Some(plan) = &proof.selected {
+            let _ = writeln!(out, "\nWorst path · {}\n", plan.worst.detail());
+            for (index, path) in plan.paths.iter().enumerate() {
+                if plan.paths.len() > 1 {
+                    let _ = writeln!(out, "\n### Branch {} · {}\n", index + 1, path.cost.detail());
+                }
+                for (i, s) in path.instructions.iter().enumerate() {
+                    let r = &s.rule;
+                    let _ = writeln!(
+                        out,
+                        "{}. 1 × {} · {} · running {}\n   - {}\n   - {} · check {}\n   - {} · {}\n",
+                        i + 1,
+                        r.material,
+                        s.price.consumed,
+                        s.cumulative,
+                        r.requires,
+                        r.effect,
+                        path.observed[i],
+                        r.check,
+                        r.source
+                    );
+                }
+                for (g, v) in self.request.goals.targets.iter().zip(&path.stats) {
+                    if let Some(r) = v {
+                        let _ = writeln!(out, "- {} · result {}", g.label(&self.item), r);
+                    }
+                }
+                for row in &path.cost.lines {
+                    let _ = writeln!(
+                        out,
+                        "- {} · use {} · buy {} · {}",
+                        row.name,
+                        row.quantity,
+                        row.purchase,
+                        row.quote.as_ref().map_or_else(
+                            || "price unknown".into(),
+                            |q| format!("{} ex each · {}", q.ex, q.label())
+                        )
+                    );
+                }
+                if let Some(q) = &path.cost.conversion {
+                    let _ = writeln!(out, "- 1 div = {} ex · {}", q.ex, q.label());
+                }
+            }
+        }
+        for a in &proof.alternatives {
+            let _ = writeln!(
+                out,
+                "- Alternative starting with {} · {} steps · {}",
+                a.first,
+                a.steps,
+                a.worst.detail()
+            );
+        }
+        for w in &proof.witness {
+            let _ = writeln!(out, "- Failed candidate · {w}");
+        }
+        if !self.request.resources.excluded.is_empty() {
+            let _ = writeln!(
+                out,
+                "- Excluded · {}",
+                self.request
+                    .resources
+                    .excluded
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
+    }
 }
