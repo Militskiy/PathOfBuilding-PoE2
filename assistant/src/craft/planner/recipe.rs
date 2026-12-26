@@ -7,6 +7,7 @@ use serde::Serialize;
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Method {
     Promote,
+    Upgrade,
     Socket,
     Insert,
 }
@@ -31,6 +32,9 @@ impl Recipe {
         ensure!(self.applies(), "This operation is unavailable");
         let mut next = item.clone();
         match self.method {
+            Method::Upgrade => {
+                bail!("A random upgrade requires an observed modifier. Check every branch.")
+            }
             Method::Promote => {
                 ensure!(item.rarity == Rarity::Magic, "Essence requires Magic");
                 let m = library().modifier(
@@ -137,6 +141,10 @@ fn promotion(item: &Item, name: &str, id: &str) -> Recipe {
     {
         Some("An occupied modifier group conflicts with this addition.".into())
     } else if let Some(m) = m
+        && item.count(m.side) >= item.capacity_at(Rarity::Rare, m.side)
+    {
+        Some("The base has no remaining slot on this side at Rare rarity.".into())
+    } else if let Some(m) = m
         && m.level > item.item_level
     {
         Some(format!(
@@ -213,12 +221,70 @@ fn insert(item: &Item, goals: &Goals, name: &str, effect: &str) -> Recipe {
         blocked: blocked.map(str::to_string),
     }
 }
+/// For rarity-only promotions, enumerate all eligible identities. We use the
+/// independently checked roster, never the numerical weights or a sample.
+pub(super) fn upgrade_roll(material: &str) -> Option<super::Roll> {
+    for orb in [super::Orb::Transmutation, super::Orb::Regal] {
+        for grade in super::Grade::ALL {
+            if orb.name(grade) == material {
+                return Some(super::Roll::new(orb, grade));
+            }
+        }
+    }
+    None
+}
+fn upgrade(item: &Item, goals: &Goals, roll: super::Roll) -> Recipe {
+    let material = roll.name();
+    let (from, description) = match roll.orb {
+        super::Orb::Transmutation => (
+            Rarity::Normal,
+            "Upgrades a Normal item to a Magic item with 1 modifier",
+        ),
+        super::Orb::Regal => (
+            Rarity::Magic,
+            "Upgrades a Magic item to a Rare item, adding 1 modifier",
+        ),
+        _ => unreachable!(),
+    };
+    let blocked = if item.rarity != from || goals.final_rarity != Some(roll.orb.resulting()) {
+        Some("Select a single upgrade to the next rarity.".into())
+    } else if library().descriptions.get(&material).map(String::as_str) != Some(description) {
+        Some("Currency description differs from the reviewed effect.".into())
+    } else if item.fractured()
+        || item.marked()
+        || item.rarity == Rarity::Magic && item.affixes.is_empty()
+    {
+        Some("This state requires separate verification.".into())
+    } else if super::weights::Model::for_item(item).is_none() {
+        Some("An independently checked ordinary pool is required for this upgrade.".into())
+    } else if let Err(e) = roll.pool(item) {
+        Some(e.to_string())
+    } else {
+        None
+    };
+    Recipe{
+        method:Method::Upgrade,material,modifier:None,blocked,
+        requires:format!("{} item, at least ilvl {}. Use no Omen or other effect.",from.label(),roll.floor().max(1)),
+        effect:format!("Upgrade to {}. One modifier is random. Every listed outcome must work.",roll.orb.resulting().label()),
+        check:"Check the rarity, exact new modifier and tier. Keep all earlier rolls. Stop on any unlisted outcome.".into(),
+        source:"RePoE currency description and complete ordinary tier roster. No weight assumptions.".into(),
+    }
+}
 pub fn ingredients(item: &Item, goals: &Goals) -> Vec<Recipe> {
     let source = library();
     let mut list = Vec::new();
     for (name, classes) in &source.essences {
         if let Some(id) = classes.get(&item.spec.class) {
             list.push(promotion(item, name, id))
+        }
+    }
+    if let Some(orb) = match (item.rarity, goals.final_rarity) {
+        (Rarity::Normal, Some(Rarity::Magic)) => Some(super::Orb::Transmutation),
+        (Rarity::Magic, Some(Rarity::Rare)) => Some(super::Orb::Regal),
+        _ => None,
+    } {
+        for grade in super::Grade::ALL {
+            list.push(upgrade(item, goals, super::Roll::new(orb, grade)));
         }
     }
     list.push(add_socket(item, goals));
@@ -243,6 +309,8 @@ pub(super) fn legal(item: &Item, goals: &Goals, name: &str) -> Result<Recipe> {
         promotion(item, name, id)
     } else if let Some(effect) = socket_effect(item, name) {
         insert(item, goals, name, effect)
+    } else if let Some(roll) = upgrade_roll(name) {
+        upgrade(item, goals, roll)
     } else {
         bail!("No reviewed rule for that material on this base")
     };
@@ -285,6 +353,10 @@ pub(super) fn relevant(item: &Item, goals: &Goals, recipe: &Recipe) -> bool {
                     .is_ok_and(|d| super::goals::contributes(&d.effect, g.component, &m.effect))
             })
         }
+        // A random addition cannot be relied on to supply a missing
+        // specific line. Existing requirements and any desired new slots
+        // still have to survive every outcome, including the worst roll.
+        Method::Upgrade => goals.hard().all(|g| g.met(item)),
         Method::Insert => useful_rune(item, goals, &recipe.material),
         Method::Socket => {
             !item.sockets.iter().any(|s| s == "empty")
@@ -299,6 +371,23 @@ pub(super) fn successors(
     goals: &Goals,
     recipe: &Recipe,
 ) -> Result<Vec<(String, Item)>> {
+    if recipe.method == Method::Upgrade {
+        ensure!(
+            recipe.applies() && relevant(item, goals, recipe),
+            "Unsupported rarity upgrade"
+        );
+        let roll = upgrade_roll(&recipe.material).context("Unknown upgrade currency")?;
+        let prepared = roll.prepared(item)?;
+        let mut covered = vec![];
+        for m in roll.pool(item)? {
+            let mut next = prepared.clone();
+            next.insert(Line::new(m, None)?)?;
+            next.check_ready()?;
+            covered.push((m.label(), next));
+        }
+        ensure!(!covered.is_empty(), "No complete upgrade outcomes");
+        return Ok(covered);
+    }
     let next = recipe.outcome(item)?;
     if recipe.method != Method::Promote {
         return Ok(vec![(recipe.effect.clone(), next)]);

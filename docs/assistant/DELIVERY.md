@@ -1,6 +1,6 @@
 # Windows package and recovery
 
-PoE2 Assistant 0.1.2 is a **private Windows x64 development build** of [the PoB2 fork](https://github.com/Militskiy/PathOfBuilding-PoE2). This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+PoE2 Assistant 0.1.3 is a **private Windows x64 development build** of [the PoB2 fork](https://github.com/Militskiy/PathOfBuilding-PoE2). This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 ## Start here
 
@@ -8,10 +8,11 @@ PoE2 Assistant 0.1.2 is a **private Windows x64 development build** of [the PoB2
 2. Extract into a new writable directory. Keep the six files together. Double-click `pob2-optimizer.exe`. No separate game, PoB, Git, Python, Lua, overlay or service is required. The Windows application uses the system graphics driver, fonts and TLS stack.
 3. Pick a league before checking drops. Opening the application reads saved items only. To try it without a clipboard or network, choose **Item file** and **Local prices only**. Use **Private** to avoid saving an item. Click a name for details or its price to open an Instant Buyout search. A search link says nothing about stock.
 4. For a synthetic comparison set the league to **Practice**, save the example ring from the [fixtures](../../assistant/fixtures) and use **Upgrade Check → Add character → Preview offline sample**. Save the preview and compare the ring. Check both legal ring positions. The import identifies the effect PoB2 cannot measure on Maligaro's Perfection.
-5. The separate [account guide](GGG.md) explains native browser consent and session lifetime. **Sync character** updates a linked, supported build. Give consent only on the official site. The desktop remembers the login in Windows Credential Manager for the current Windows user and application profile. Sign out from **Characters** to remove it. You need to authorize once after upgrading from 0.1.0. Choose the saved snapshot status to inspect the full time, affected equipment slots and level warnings without making a comparison. The release checks used synthetic accounts exclusively.
-6. Read [market setup](MARKET.md) for catalog installation, reviewed prices and optional provider coverage. [Planning](PLANNING.md) and [migration](MIGRATION.md) document commands outside the seven desktop pages. A real migration requires a separate decision and a verified backup.
+5. The separate [account guide](GGG.md) explains native browser consent and session lifetime. **Sync character** updates a linked, supported build. Give consent only on the official site. The desktop remembers the login in Windows Credential Manager for the current Windows user and application profile. Sign out from **Characters** to remove it. If 0.1.0 was your last sign-in, authorize once in this build. If you already see **Sign-in saved for this Windows user** in 0.1.1 or later, close that app without signing out. Open 0.1.3 with the same Windows account and data home. A valid grant can renew there. An expired or revoked grant needs fresh consent. Choose the saved snapshot status to inspect the full time, affected equipment slots and level warnings without making a comparison. The release checks used synthetic accounts exclusively.
+6. Read [market setup](MARKET.md) for catalog installation, reviewed prices and optional provider coverage. [Planning](PLANNING.md) and [migration](MIGRATION.md) document commands outside the eight desktop pages. A real migration requires a separate decision and a verified backup.
+7. Open [Crafting](CRAFTING.md) with **Alt+8**. The built-in catalog and examples work on a clean machine. Review the current league, quote age and material costs. Rehearse on a copy or track your own inputs. The session ends on closing the app or changing leagues. Export a report to keep a record.
 
-Use Alt+1 through Alt+7 in sidebar order, Ctrl+F for filtering, Page Up and Page Down to change pages, Tab or Shift+Tab for focus, Space to select a drop, Enter to activate a focused control, Alt+U for updates and Escape to dismiss a dialog. Open details for the full text of truncated values. Use **Copy row and details** for an explicit clipboard write. Synthetic tests inspect the offscreen request only. AccessKit labels, focus and scaling have automated coverage. A human screen-reader session has not been run.
+Alt+1 through Alt+7 keep the original page bindings. Alt+8 opens Crafting. Use Ctrl+F for filtering, Page Up and Page Down to change pages, Tab or Shift+Tab for focus, Space to select a drop, Enter to activate a focused control, Alt+U for updates and Escape to dismiss a dialog. Open details for the full text of truncated values. Use **Copy row and details** for an explicit clipboard write. Synthetic tests inspect the offscreen request only. AccessKit labels, focus and scaling have automated coverage. A human screen-reader session has not been run.
 
 ### Inventory
 
@@ -88,11 +89,13 @@ After the first dependency fetch, builds can run offline. The script uses a sepa
 
 ### Clean-install and upgrade tests
 
+The 0.1.3 check includes the original seven page bindings, Crafting on Alt+8, a priced boots proof, an optional synthetic character comparison and a seeded two-model Greatsword rehearsal. To check a previous release against this one, point `Archive` to that older ZIP, use a fresh extraction path, supply the distinct `AlternatePack` and set `CandidateDirectory` to the clean extracted 0.1.3 folder. The harness verifies the application and both calculator states after switching, recovery, rollback and reinstallation.
+
 Use an unused extraction path outside the checkout. The harness authenticates the extracted files, creates fresh temporary homes and launches a second copy with a restricted environment. The build toolchain stays in the test parent. The optional **-Window** check launches and closes only its own windows on a private Windows desktop in the interactive session. It never switches desktops. This reproduces a clean application directory and environment on the test PC, without claiming a fresh OS image.
 
 ```powershell
 $test = @{
-    Archive = "$out\PoE2-Assistant-0.1.2-windows-x64.zip"
+    Archive = "$out\PoE2-Assistant-0.1.3-windows-x64.zip"
     EnginePublicKey = "$keys\public.hex"
     ReleasePublicKey = "$releases\public.hex"
     ExtractTo = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
@@ -100,7 +103,7 @@ $test = @{
 ./assistant/scripts/Test-Portable.ps1 @test -Window
 ```
 
-For the full update trial first make the 0.27.0 and 0.28.0 packs in the [engine instructions](BUILD.md#engine-builds-and-tests) with these same keys. The following builds a disposable 0.1.3 fixture from **committed** 0.1.2 sources and the checkout’s original license. Select only the assistant tree so Git does not request unrelated blobs from a partial clone. It changes only the exported copy and lets Cargo update its lockfile. Both packages remain private test materials.
+For the full update trial first make the 0.27.0 and 0.28.0 packs in the [engine instructions](BUILD.md#engine-builds-and-tests) with these same keys. The following builds a disposable 0.1.4 fixture from **committed** 0.1.3 sources and the checkout’s original license. Select only the assistant tree so Git does not request unrelated blobs from a partial clone. It changes only the exported copy and lets Cargo update its lockfile. Both packages remain private test materials.
 
 ```powershell
 $scratch = Join-Path $env:TEMP ("p2-candidate-" + [guid]::NewGuid().ToString('N'))
@@ -113,8 +116,8 @@ Expand-Archive -LiteralPath "$scratch\source.zip" -DestinationPath $source
 Copy-Item -LiteralPath LICENSE.md -Destination $source
 $toml = Join-Path $source 'assistant\Cargo.toml'
 $text = [IO.File]::ReadAllText($toml)
-if (!$text.Contains('version = "0.1.2"')) { throw 'Choose the next application version' }
-[IO.File]::WriteAllText($toml, $text.Replace('version = "0.1.2"','version = "0.1.3"'))
+if (!$text.Contains('version = "0.1.3"')) { throw 'Choose the next application version' }
+[IO.File]::WriteAllText($toml, $text.Replace('version = "0.1.3"','version = "0.1.4"'))
 Push-Location -LiteralPath $source
 try {
     cargo metadata --manifest-path assistant/Cargo.toml --offline --format-version 1 --filter-platform x86_64-pc-windows-gnu | Out-Null
@@ -128,7 +131,7 @@ try {
         Offline = $true
     }
     ./assistant/scripts/New-Portable.ps1 @build
-    Expand-Archive -LiteralPath "$scratch\out\PoE2-Assistant-0.1.3-windows-x64.zip" -DestinationPath $candidate
+    Expand-Archive -LiteralPath "$scratch\out\PoE2-Assistant-0.1.4-windows-x64.zip" -DestinationPath $candidate
 } finally {
     Pop-Location
 }

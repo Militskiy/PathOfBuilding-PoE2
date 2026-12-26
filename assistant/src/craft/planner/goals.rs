@@ -285,8 +285,8 @@ impl Goals {
     pub fn validate(&self, item: &Item) -> Result<()> {
         ensure!(self.targets.len() <= 24, "Select up to 24 targets");
         ensure!(
-            self.free_prefixes <= 3 && self.free_suffixes <= 3,
-            "A rare side has at most three slots"
+            self.free_prefixes <= 5 && self.free_suffixes <= 5,
+            "A supported side has at most five slots"
         );
         for goal in &self.targets {
             goal.validate(item)?;
@@ -331,6 +331,25 @@ impl Goals {
             .filter(|l| self.intent(l) == Intent::Keep)
             .cloned()
             .collect()
+    }
+    pub fn conditions(&self, item: &Item) -> Vec<Condition> {
+        let mut out = vec![];
+        if let Some(target) = self.final_rarity {
+            out.push(Condition {
+                name: format!("Final rarity · {}", target.label()),
+                met: item.rarity == target,
+            });
+        }
+        for side in [Side::Prefix, Side::Suffix] {
+            let count = self.free(side);
+            if count > 0 {
+                out.push(Condition {
+                    name: format!("{} slots to leave open · {count}", side.label()),
+                    met: item.open(side) >= count,
+                });
+            }
+        }
+        out
     }
     pub fn eligibility(&self, item: &Item) -> Vec<Eligibility> {
         self.targets
@@ -446,15 +465,22 @@ impl Goals {
             prior.push(g);
         }
         for s in [Side::Prefix, Side::Suffix] {
-            if needed.values().filter(|v| **v == s).count() + self.free(s) > rarity.capacity() {
+            if needed.values().filter(|v| **v == s).count() + self.free(s)
+                > item.capacity_at(rarity, s)
+            {
                 issues.insert(format!(
-                    "{} capacity exceeded. Reduce reserved space or select fewer groups.",
-                    s.label()
+                    "{} capacity exceeded. This base allows {} at {} rarity. Reduce reserved space or select fewer groups.",
+                    s.label(),item.capacity_at(rarity,s),rarity.label()
                 ));
             }
         }
         issues.into_iter().collect()
     }
+}
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Condition {
+    pub name: String,
+    pub met: bool,
 }
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Eligibility {

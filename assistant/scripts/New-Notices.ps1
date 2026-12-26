@@ -32,6 +32,13 @@ $parts.Add("PoE2 Assistant | Windows x64 | third-party notices")
 $parts.Add("This product isn't affiliated with or endorsed by Grinding Gear Games in any way.")
 $parts.Add("The complete Path of Building Community license and bundled notices are in LICENSE.md. The fork uses its Lua calculation and import sources, plus an independent Rust interface.")
 $parts.Add("The Instant Buyout filter adapter includes work from Exiled Exchange 2, revision a025aebee21c7cda8076186806df482bba791204. No external overlay is required.")
+$parts.Add("Crafting uses a local projection of Grinding Gear Games data via RePoE for PoE2 1.0.1.2.2 (https://repoe-fork.github.io/poe2/) and the fork's Essence definitions. Review upstream terms before any distribution.")
+$parts.Add("Ordinary modifier weight profiles include community data from PoE2DB (https://poe2db.tw/) as compiled by Stanis$([char]0x0142)aw Borkowski in ExilePact2 on 24 Dec 2026, https://github.com/S-Borkowski/ExilePact2/tree/4b288edff92b11f6c2934fe3356b05451aca98a3/apps/crafting-helper/data/classes . Derived profiles match the reviewed RePoE catalog and apply placeholder replacements and documented patch adjustments. PoE2DB wiki attribution CC BY-NC-SA 3.0 https://creativecommons.org/licenses/by-nc-sa/3.0/ . See the source links in each report. Private, non-commercial build.")
+$parts.Add("Community estimates use Craft of Exile 2 observations available through ExilePact2 (https://github.com/S-Borkowski/ExilePact2, weight table 5451802e9ef8b02775a42e5c471bcd03443c7b7f) and a separate inference from POE2_HTC (https://github.com/Dboire9/POE2_HTC, research notes 1628beb21df422e5f41186d5d6750b1fada4d948). The planner implements its own rules. No official relative weights are claimed.")
+$parts.Add("Worked prices and Greatsword examples are supplied scenarios, including a Conquerors of Wraeclast snapshot from 25 December 2026. They are separate from the current league cache.")
+Add-NoticeFile 'RePoE and generated data' "$assistant\third_party\RePoE.LICENSE"
+Add-NoticeFile 'ExilePact2' "$assistant\third_party\ExilePact2.LICENSE"
+Add-NoticeFile 'POE2_HTC research source' "$assistant\third_party\POE2_HTC.LICENSE"
 $parts.Add("The desktop uses installed Windows fonts and the built-in epaint fallback fonts. Its artwork and icon were created for the assistant.")
 $parts.Add("SQLite is embedded using libsqlite3-sys. SQLite source is dedicated to the public domain. See https://sqlite.org/copyright.html.")
 $parts.Add("The following list covers $($packages.Count) locked Cargo packages for the Windows target, including optional development and build dependencies. Where offered, use the Apache-2.0 option in place of GPL-2.0-only. Identical texts appear once with all relevant names.")

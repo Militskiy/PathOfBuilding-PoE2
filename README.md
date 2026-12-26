@@ -7,7 +7,7 @@ PoE2 Assistant is an independent fork of [Path of Building 2 Community](https://
 
 [Build and verify the portable Windows app](docs/assistant/DELIVERY.md) from this fork. Extract the six files together and launch `pob2-optimizer.exe`. The Rust desktop includes LuaJIT and loads PoB2's calculations and character importer from an independently updateable signed pack. Open **Check for updates** to verify, install or restore a local version. This is a private development build. No fork release is published here.
 
-The [seven-screen guide](docs/assistant/README.md) links to the [command inventory](docs/assistant/PARITY.md), [planning tools](docs/assistant/PLANNING.md), [opt-in migration](docs/assistant/MIGRATION.md) and [verified results](docs/assistant/PROGRESS.md).
+Try the [native crafting planner](docs/assistant/CRAFTING.md) with **Alt+8**. Import item JSON, select your targets, compare per-use odds, and rehearse a route offline. The [eight-screen guide](docs/assistant/README.md) links to the [command inventory](docs/assistant/PARITY.md), [planning tools](docs/assistant/PLANNING.md), [opt-in migration](docs/assistant/MIGRATION.md) and [verified results](docs/assistant/PROGRESS.md).
 
 Try the [offline sample and gear checks](docs/assistant/BUILD.md#character-and-gear-checks) from a local build. Upgrade Check also supports native Path of Exile consent. [Account notes](docs/assistant/GGG.md) describe the public-client warning, read-only scope and synthetic verification. See [market setup](docs/assistant/MARKET.md) to check trade links, catalog coverage and saved prices offline.
 

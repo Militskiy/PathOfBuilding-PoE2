@@ -125,6 +125,9 @@ fn render_crafting() -> Result<()> {
         ("rehearsal", "sword82", 1430, 1010, 1),
         ("report", "one-exalt", 1210, 820, 1),
         ("trial", "one-exalt", 790, 665, 1),
+        ("replace", "", 1340, 1000, 1),
+        ("ring", "", 1230, 964, 1),
+        ("upgrade", "", 1360, 920, 1),
         ("compact", "boots", 724, 480, 1),
         ("dpi", "", 900, 660, 2),
     ] {
@@ -153,6 +156,81 @@ fn render_crafting() -> Result<()> {
                 app.crafting_run(&ctx, None);
                 finish(&ctx, &mut app);
             }
+        }
+        if name == "replace" {
+            let mut item = p::read_item(p::example("one-exalt"))?;
+            let old = p::library().tier("Greatsword", "speed", 2)?;
+            item.insert(p::Line::new(old, Some(vec![23.]))?)?;
+            let mut goals = p::Goals::sword();
+            goals.changes.insert(old.id.clone(), p::Intent::Replace);
+            app.crafting_run(&ctx, Some(Start::Json(item.as_json()?, goals)));
+            finish(&ctx, &mut app);
+            app.craft.tab = Tab::Track;
+            app.craft.request.strategy.replace = Some(old.id.clone());
+            app.craft.request.strategy.risk = true;
+            app.crafting_run(&ctx, None);
+            finish(&ctx, &mut app);
+            assert!(
+                app.craft
+                    .report
+                    .as_ref()
+                    .unwrap()
+                    .progress
+                    .next
+                    .as_ref()
+                    .unwrap()
+                    .confirmation
+            );
+        }
+        if name == "ring" {
+            let raw = r#"{"version":1,"base":"Dusk Ring","itemLevel":82,"rarity":"Rare","quality":0,"prefixes":{"mana":20},"suffixes":{"fire":20},"sockets":[]}"#;
+            let goals = p::Goals {
+                targets: vec![p::Goal::tier("life", 1)],
+                ..Default::default()
+            };
+            app.crafting_run(&ctx, Some(Start::Json(raw.into(), goals)));
+            finish(&ctx, &mut app);
+            app.craft.tab = Tab::Exalt;
+            assert!(
+                app.craft
+                    .report
+                    .as_ref()
+                    .unwrap()
+                    .odds
+                    .exalt
+                    .as_ref()
+                    .unwrap()
+                    .evidence
+                    .is_some()
+            );
+        }
+        if name == "upgrade" {
+            let goals = p::Goals {
+                final_rarity: Some(p::Rarity::Magic),
+                ..Default::default()
+            };
+            app.crafting_run(
+                &ctx,
+                Some(Start::Json(
+                    p::normal("Rough Greaves", 82)?.as_json()?,
+                    goals,
+                )),
+            );
+            finish(&ctx, &mut app);
+            app.craft.tab = Tab::Review;
+            assert!(
+                app.craft
+                    .report
+                    .as_ref()
+                    .unwrap()
+                    .proof
+                    .selected
+                    .as_ref()
+                    .unwrap()
+                    .paths
+                    .len()
+                    > 1
+            );
         }
         if name == "track" {
             app.craft.tab = Tab::Track;

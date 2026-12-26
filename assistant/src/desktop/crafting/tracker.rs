@@ -226,6 +226,7 @@ fn options(ui: &mut Ui, r: &Report, strategy: &mut Strategy) {
     if r.proof.selected.is_none() && r.conflicts.is_empty() && r.warnings.is_empty() {
         ui.checkbox(&mut strategy.risk, "Explore risky crafting on this item");
         if !strategy.risk {
+            strategy.reset_once();
             caption(
                 ui,
                 "Random outcomes can miss indefinitely. No action will run in game.",
@@ -237,6 +238,49 @@ fn options(ui: &mut Ui, r: &Report, strategy: &mut Strategy) {
             "Risky route · verify every outcome before continuing.",
         );
         if state.phase == Phase::Work {
+            if (state.miss.is_none() || strategy.replace.is_some())
+                && r.proof.status == p::Status::NoProof
+            {
+                let goals = &r.request.goals;
+                let choices = item
+                    .affixes
+                    .iter()
+                    .filter(|l| p::replaceable(item, goals, l))
+                    .collect::<Vec<_>>();
+                if !choices.is_empty() || strategy.replace.is_some() {
+                    mark(ui, "RECOVER AN EXISTING MODIFIER");
+                    caption(
+                        ui,
+                        "Optional. Select exactly one unlocked line to check its removal. Verify the in-game selection before using any materials.",
+                    );
+                    let mut focus = strategy.replace.clone();
+                    ui.selectable_value(&mut focus, None, "Leave the starting lines alone");
+                    for line in choices {
+                        ui.selectable_value(
+                            &mut focus,
+                            Some(line.modifier.id.clone()),
+                            format!(
+                                "Check removal · {} · T{} · {}",
+                                line.modifier.side.label(),
+                                line.modifier.tier,
+                                line.effect().replace('\n', " & ")
+                            ),
+                        );
+                    }
+                    if focus != strategy.replace {
+                        strategy.reset_once();
+                        strategy.replace = focus;
+                    }
+                } else if item.full()
+                    && item.rarity == p::Rarity::Rare
+                    && r.request.goals.hard().next().is_some()
+                {
+                    caption(
+                        ui,
+                        "All eligible lines are protected. To evaluate an unwanted modifier, choose May replace or Improve in Targets first.",
+                    );
+                }
+            }
             grades(ui, &mut strategy.grade);
             if active {
                 if !item.marked() {
@@ -254,9 +298,7 @@ fn options(ui: &mut Ui, r: &Report, strategy: &mut Strategy) {
                     }
                 }
             } else {
-                if item.rarity == p::Rarity::Rare
-                    || item.rarity == p::Rarity::Magic && item.affixes.len() == 2
-                {
+                if r.progress.can_aim {
                     ui.horizontal_wrapped(|ui| {
                         ui.label("Side");
                         for aim in [Aim::Auto, Aim::Any, Aim::Prefix, Aim::Suffix] {
@@ -311,6 +353,9 @@ fn details(ui: &mut Ui, r: &Report) {
                 r.item.quality
             ),
         );
+        for v in &r.item.spec.hidden {
+            caption(ui, v.label());
+        }
         for line in &r.item.implicits {
             caption(ui, format!("Implicit · {line}"));
         }
@@ -325,7 +370,11 @@ fn details(ui: &mut Ui, r: &Report) {
             } else if l.marked {
                 "Desecrated"
             } else {
-                "Keep"
+                match r.request.goals.intent(l) {
+                    p::Intent::Replace => "May replace",
+                    p::Intent::Improve => "Improve",
+                    p::Intent::Keep => "Keep",
+                }
             };
             ui.colored_label(
                 if bad { AMBER } else { TEAL },
@@ -344,6 +393,12 @@ fn details(ui: &mut Ui, r: &Report) {
         }
         ui.separator();
         mark(ui, "GOALS");
+        for goal in &r.conditions {
+            ui.colored_label(
+                if goal.met { TEAL } else { TEXT },
+                format!("{} · {}", if goal.met { "Met" } else { "Open" }, goal.name),
+            );
+        }
         for goal in &r.eligibility {
             ui.colored_label(
                 if goal.met { TEAL } else { TEXT },

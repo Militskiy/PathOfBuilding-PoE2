@@ -54,7 +54,35 @@ fn supplied_examples_and_catalog_tiers() -> Result<()> {
         );
     }
     let source = library();
+    source.check_revision()?;
     assert_eq!(source.pool("Greatsword")?.len(), 161);
+    assert!(
+        source
+            .bases
+            .values()
+            .all(|v| v.implicits.len() == v.implicit_ids.len()
+                && v.implicits.iter().all(|line| !line.trim().is_empty()))
+    );
+    let shield = normal("Aged Tower Shield", 82)?;
+    assert!(shield.check_ready().is_ok());
+    assert_eq!(
+        shield.spec.hidden[0].id,
+        "ShieldImplicitDisplayRaiseShield1"
+    );
+    assert_eq!(read_item(&shield.as_json()?)?, shield);
+    let hidden = normal("Adherent Bow", 82)?;
+    assert!(hidden.check_ready().is_err());
+    let dir = tempfile::tempdir()?;
+    let result = analyze(
+        dir.path(),
+        "Practice",
+        &hidden,
+        &Request::default(),
+        &Cancel::default(),
+    )?;
+    assert_eq!(result.proof.status, Status::Incomplete);
+    assert!(result.markdown().contains("Hidden base effect"));
+    assert!(result.progress.next.is_none());
     if let Some(home) = std::env::var_os("POB2_TEST_CATALOG_HOME") {
         let path = std::path::Path::new(&home);
         source.check_catalog(path)?;
@@ -215,5 +243,29 @@ fn minimum_level_and_exacts_follow_the_full_roll_ladder() -> Result<()> {
     assert_eq!(set.conflicts(&base).len(), 2);
     set.targets[1].exact = false;
     assert!(set.eligibility(&base)[1].allowed);
+    Ok(())
+}
+
+#[test]
+fn implicit_weapon_sockets_follow_the_base() -> Result<()> {
+    let hammer = normal("Kalguuran Forgehammer", 82)?;
+    assert_eq!(socket_limit(&hammer), 3);
+    assert_eq!(hammer.sockets, ["empty"; 3]);
+    hammer.check_ready()?;
+    let item = read_item(
+        r#"{"base":"Kalguuran Forgehammer","rarity":"Normal","itemLevel":82,"socket":"none","prefixes":{},"suffixes":{}}"#,
+    )?;
+    assert!(item.check_ready().is_err());
+    let from_ggg = read_item(
+        r#"{"baseType":"Kalguuran Forgehammer","ilvl":82,"rarity":"Normal","identified":true,"sockets":[{"type":"rune"},{"type":"rune"},{"type":"rune"}],"implicitMods":["Has 3 Sockets"]}"#,
+    )?;
+    assert_eq!(from_ggg.sockets, hammer.sockets);
+    from_ggg.check_ready()?;
+    for name in ["Kalguuran Shortsword", "Runic Shortsword"] {
+        let sword = normal(name, 82)?;
+        assert_eq!(socket_limit(&sword), 2);
+        assert!(sword.sockets.is_empty());
+        sword.check_ready()?;
+    }
     Ok(())
 }

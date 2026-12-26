@@ -205,7 +205,7 @@ impl Form {
                 });
                 ui.checkbox(
                     checked,
-                    "I have a Normal, unmodified base with no sockets and 0% quality.",
+                    "I have a Normal base with 0% quality, no added sockets and no inserts.",
                 );
                 caption(
                     ui,
@@ -358,8 +358,16 @@ impl Form {
                         item.spec.requirements["level"]
                     ),
                 );
-                for effect in &item.implicits {
-                    ui.colored_label(BLUE, format!("Implicit · {effect}"));
+                for (i, effect) in item.implicits.iter().enumerate() {
+                    let source = item
+                        .spec
+                        .implicit_ids
+                        .get(i)
+                        .map_or("Unresolved", String::as_str);
+                    ui.colored_label(BLUE, format!("Implicit · {effect} · {source}"));
+                }
+                for v in &item.spec.hidden {
+                    caption(ui, v.label());
                 }
                 for effect in &item.enchants {
                     ui.colored_label(AMBER, format!("Enchantment · {effect}"));
@@ -374,7 +382,7 @@ impl Form {
                             "{}es  ·  {} / {}",
                             s.label(),
                             item.count(s),
-                            item.rarity.capacity()
+                            item.capacity(s)
                         ),
                     );
                     for line in item.affixes.iter().filter(|l| l.modifier.side == s) {
@@ -470,14 +478,14 @@ impl Form {
                     change |= ui
                         .add(
                             DragValue::new(&mut goals.free_prefixes)
-                                .range(0..=3)
+                                .range(0..=item.capacity_at(p::Rarity::Rare, Side::Prefix) as u8)
                                 .suffix(" prefix"),
                         )
                         .changed();
                     change |= ui
                         .add(
                             DragValue::new(&mut goals.free_suffixes)
-                                .range(0..=3)
+                                .range(0..=item.capacity_at(p::Rarity::Rare, Side::Suffix) as u8)
                                 .suffix(" suffix"),
                         )
                         .changed();

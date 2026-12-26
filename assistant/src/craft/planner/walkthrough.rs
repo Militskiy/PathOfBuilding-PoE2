@@ -318,3 +318,207 @@ fn reconciliation_is_transactional_and_never_uses_a_simulation() -> Result<()> {
     assert!(low.r.progress.next.is_none());
     Ok(())
 }
+
+#[test]
+fn starting_rare_requires_unlock_selection_and_a_confirmed_removal() -> Result<()> {
+    let mut trial = Trial::start("one-exalt")?;
+    let slow = library().tier("Greatsword", "speed", 2)?;
+    let mut item = trial.r.item.clone();
+    item.insert(Line::new(slow, Some(vec![23.]))?)?;
+    assert!(item.full());
+    let mut req = trial.r.request.clone();
+    req.strategy.replace = Some(slow.id.clone());
+    let run = |r: &Request| analyze(trial.dir.path(), L, &item, r, &Cancel::default());
+    let protected = run(&req)?;
+    assert!(!protected.conflicts.is_empty() && protected.progress.next.is_none());
+    req.strategy.replace = None;
+    req.goals.changes.insert(slow.id.clone(), Intent::Replace);
+    assert!(run(&req)?.progress.next.is_none());
+    req.strategy.replace = Some(id("crit"));
+    let invalid = run(&req)?;
+    assert!(invalid.progress.next.is_none() && invalid.progress.state.miss.is_none());
+    req.strategy.replace = Some(slow.id.clone());
+    req.strategy.risk = false;
+    assert!(run(&req)?.progress.next.is_none());
+    req.strategy.risk = true;
+    req.rehearsal = Some(Settings {
+        limit: 1,
+        ..Default::default()
+    });
+    trial.r = run(&req)?;
+    let sampled = &trial.r.rehearsal.as_ref().unwrap().primary;
+    assert_eq!(sampled.resources["Omen of Whittling"].total_used, 10_000);
+    assert_eq!(sampled.resources["Perfect Chaos Orb"].total_used, 10_000);
+    assert!(trial.r.progress.receipts.is_empty());
+    assert!(
+        matches!(trial.op(), Operation::Roll(r) if r.orb==Orb::Chaos && r.remove.as_deref()==Some(&slow.id))
+    );
+    let mut obs = actual(Some(&id("speed")));
+    obs.verified = false;
+    assert!(trial.submit(obs.clone()).is_err());
+    assert!(trial.j.is_empty());
+    obs.verified = true;
+    trial.submit(obs)?;
+    assert!(trial.r.finished && trial.r.progress.next.is_none());
+    assert!(trial.r.request.strategy.replace.is_none());
+    assert_eq!(trial.r.progress.receipts.len(), 1);
+    assert!(trial.r.progress.receipts[0].result.contains("Removed"));
+    assert_eq!(trial.r.progress.state.replacements, 0);
+    for line in item.affixes.iter().filter(|l| l.modifier.id != slow.id) {
+        assert!(trial.r.item.affixes.contains(line));
+    }
+    let restored = trial.j.undo(&mut trial.r.request)?;
+    assert_eq!(restored, item);
+    assert_eq!(
+        trial.r.request.strategy.replace.as_deref(),
+        Some(slow.id.as_str())
+    );
+    assert!(trial.j.used().is_empty());
+    Ok(())
+}
+
+#[test]
+fn incomplete_or_invalid_selection_suppresses_spend_and_route() -> Result<()> {
+    let mut t = Trial::start("sword82")?;
+    assert!(!t.r.progress.list.is_empty());
+    t.r.item.restrictions.push("Unknown base effect".into());
+    t.configure(|_| {})?;
+    assert_eq!(t.r.proof.status, Status::Incomplete);
+    assert!(t.r.progress.next.is_none());
+    assert!(t.r.progress.list.is_empty());
+    assert!(t.r.odds.current.is_none());
+    assert!(route::next(&t.r.item, &t.r.request, &t.r.proof, &State::default(), &[]).is_err());
+    t.r.item.restrictions.clear();
+    t.configure(|s| s.replace = Some(COLD.into()))?;
+    assert!(t.r.progress.next.is_none());
+    assert!(t.r.progress.list.is_empty());
+    let mut u = Trial::start("one-exalt")?;
+    u.configure(|s| s.final_slot = Finale::Exalt)?;
+    u.roll(Orb::Exalted);
+    u.hit("speed")?;
+    assert_eq!(u.r.proof.status, Status::Satisfied);
+    assert!(u.r.progress.list.is_empty());
+    Ok(())
+}
+
+#[test]
+fn early_regal_when_a_magic_augmentation_cannot_help() -> Result<()> {
+    let mut t = Trial::start("sword82")?;
+    t.r.request.goals.targets = vec![Goal::tier("flat", 1), Goal::tier("phys", 1)];
+    t.configure(|_| {})?;
+    t.hit("flat")?;
+    assert_eq!(t.r.item.rarity, Rarity::Magic);
+    assert!(!t.r.item.full());
+    t.roll(Orb::Regal);
+    t.configure(|s| s.aim = Aim::Prefix)?;
+    assert_eq!(t.roll(Orb::Regal).side, Some(Side::Prefix));
+    assert!(
+        t.r.progress
+            .next
+            .as_ref()
+            .unwrap()
+            .choices
+            .iter()
+            .all(|m| m.side == Side::Prefix)
+    );
+    t.hit("phys")?;
+    assert_eq!(t.r.item.rarity, Rarity::Rare);
+    assert_eq!(t.r.proof.status, Status::Satisfied);
+    assert_eq!(t.r.item.affixes.len(), 2);
+    assert!(
+        t.r.progress
+            .used
+            .keys()
+            .all(|n| !n.contains("Augmentation"))
+    );
+    Ok(())
+}
+
+#[test]
+fn five_slots_require_an_open_target_and_each_removal_needs_a_choice() -> Result<()> {
+    const OFF_TARGET: &str = "LocalAddedColdDamageTwoHand2";
+    const SECOND: &str = "Strength1";
+    let mut t = Trial::start("one-exalt")?;
+    let current = &t.r.item;
+    let locked = current
+        .affixes
+        .iter()
+        .filter(|l| l.modifier.id != id("flat"))
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(locked.len(), 4);
+    t.r.item.remove(&id("flat"))?;
+    let line = |name| Line::new(library().modifier("Greatsword", name)?, None);
+    t.r.item.insert(line(OFF_TARGET)?)?;
+    t.r.request.goals.targets = vec![Goal::tier("flat", 1)];
+    t.r.request
+        .goals
+        .changes
+        .insert(OFF_TARGET.into(), Intent::Replace);
+    t.configure(|_| {})?;
+    // One free suffix cannot admit the missing prefix. The current prefix is unlocked,
+    // but no selection or payment has been authorized.
+    assert!(t.r.conflicts.is_empty());
+    assert!(t.r.progress.next.is_none() && !t.r.progress.can_desecrate);
+    assert!(t.r.progress.list.is_empty());
+    t.r.item.insert(line(SECOND)?)?;
+    t.r.request.goals.targets.push(Goal::tier("speed", 1));
+    t.r.request
+        .goals
+        .changes
+        .insert(SECOND.into(), Intent::Replace);
+    t.configure(|s| s.replace = Some(SECOND.into()))?;
+    assert_eq!(t.roll(Orb::Chaos).remove.as_deref(), Some(SECOND));
+    // The full paste also resolves the cold damage values that were originally
+    // supplied only as a tier. It is still the same unlocked starting modifier.
+    let mut after = t.r.item.clone();
+    after.remove(SECOND)?;
+    after.insert(Line::new(
+        library().tier("Greatsword", "speed", 1)?,
+        Some(vec![27.]),
+    )?)?;
+    let old = after
+        .affixes
+        .iter_mut()
+        .find(|l| l.modifier.id == OFF_TARGET)
+        .unwrap();
+    assert!(old.rolls.is_none());
+    old.rolls = Some(ranges(&old.modifier.effect).iter().map(|r| r.low).collect());
+    let mut paste = actual(None);
+    paste.item = Some(after.as_json()?);
+    t.submit(paste)?;
+    assert!(t.r.progress.next.is_none() && t.r.request.strategy.replace.is_none());
+    t.configure(|s| s.replace = Some(id("speed")))?;
+    assert!(t.r.progress.next.is_none());
+    t.configure(|s| s.replace = Some(OFF_TARGET.into()))?;
+    assert_eq!(t.roll(Orb::Chaos).remove.as_deref(), Some(OFF_TARGET));
+    t.hit("flat")?;
+    assert!(t.r.finished && t.r.item.full());
+    assert_eq!(t.r.progress.receipts.len(), 2);
+    assert_eq!(t.r.progress.used["Omen of Whittling"], 2);
+    assert!(locked.iter().all(|l| t.r.item.affixes.contains(l)));
+    Ok(())
+}
+
+#[test]
+fn conditional_instructions_respect_the_observed_stage() -> Result<()> {
+    let mut t = Trial::start("one-exalt")?;
+    assert!(t.r.progress.can_desecrate);
+    assert!(matches!(t.op(), Operation::Bone { .. }));
+    let ordered = t.r.progress.list.join(" ");
+    assert!(!ordered.contains("Add missing groups") && ordered.contains("Well"));
+    let first = t.r.item.affixes[0].effect().replace('\n', " & ");
+    let text = t.r.markdown();
+    let line = text.lines().find(|line| line.contains(&first)).unwrap();
+    assert_eq!(line.matches(&first).count(), 1);
+    t.record(None)?;
+    assert_eq!(t.op(), &Operation::Well);
+    let at_well = t.r.progress.list.join(" ");
+    assert!(!at_well.contains("desecrate the final slot") && !at_well.contains("fracture"));
+    t.configure(|s| s.echo = true)?;
+    assert_eq!(t.op(), &Operation::Echo);
+    t.record(None)?;
+    assert_eq!(t.op(), &Operation::Well);
+    assert!(t.r.progress.list.join(" ").contains("No further"));
+    Ok(())
+}

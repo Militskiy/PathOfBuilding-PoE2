@@ -50,6 +50,7 @@ fn identity(item: &Item, request: &Request) -> String {
             RULES,
             REVISION,
             ESSENCE_REVISION,
+            super::CATALOG_REVISION,
             item.fingerprint(),
             &request.goals,
             &request.resources.excluded,
@@ -107,7 +108,11 @@ impl Proof {
             Status::Satisfied=>"All required predicates already hold. No additional spend.".into(),
             Status::Guaranteed=>{
                 let plan=self.selected.as_ref().unwrap();
-                let mut s=format!("Every reviewed result reaches the required targets in at most {} operations on this item.",plan.steps);
+                let mut s = if plan.steps == 1 {
+                    "Every reviewed result reaches the required targets in one operation on this item.".into()
+                } else {
+                    format!("Every reviewed result reaches the required targets in at most {} operations on this item.", plan.steps)
+                };
                 if self.cheapest{s.push_str(" Lowest worst-case consumption among fully priced routes that fit the current limits.")}
                 if !self.complete{s.push_str(" Other routes could not be fully checked.")}
                 if !plan.worst.status.usable(){s.push_str(" Outcome verified. Hold spending pending price, stock or budget review.")}
@@ -321,7 +326,7 @@ impl Search<'_> {
             let (kind, name) = self.names[index].clone();
             // Essences and socket operations commute, but the Essence roll
             // can inform the insert choice. Test the promotion first.
-            if kind == Method::Promote && !used.is_empty() {
+            if matches!(kind, Method::Promote | Method::Upgrade) && !used.is_empty() {
                 continue;
             }
             if kind == Method::Socket && item.sockets.iter().any(|s| s == "empty") {
@@ -461,7 +466,7 @@ pub(super) fn prove(
     cancel: &Cancel,
 ) -> Result<Proof> {
     let out=Proof{status:Status::NoProof,bound:BOUND,visited:0,considered:0,complete:true,selected:None,alternatives:vec![],witness:vec![],cheapest:false,
-    scope:"Original item only. Standard Magic-to-Rare Essences with a single mapped ordinary modifier, ordinary armour sockets and reviewed fixed inserts. No replacements, removals, pending Omens, retries or special crafts. Assumes an unchanged patch and no active effects.".into()};
+    scope:"Original item only. Standard Magic-to-Rare Essences with a single mapped ordinary modifier, ordinary armour sockets and reviewed fixed inserts. A single requested Normal-to-Magic or Magic-to-Rare upgrade can also use Transmutation or Regal when all stat goals already hold and every tier passes replay. No replacements, removals, pending Omens, retries or special crafts. Assumes an unchanged patch and no active effects.".into()};
     if !warnings.is_empty() {
         return Ok(Proof {
             status: Status::Incomplete,
@@ -496,7 +501,15 @@ pub(super) fn prove(
             names.push((Method::Socket, super::ARTIFICER.into()))
         }
     }
-    names.sort();
+    // For an otherwise exact tie (including missing prices), show the
+    // ordinary grade before an upgrade with a higher level floor.
+    names.sort_by_key(|(method, name)| {
+        (
+            *method,
+            name.starts_with("Greater ") || name.starts_with("Perfect "),
+            name.clone(),
+        )
+    });
     let mut search = Search {
         req,
         book,

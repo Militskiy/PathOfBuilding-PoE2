@@ -347,3 +347,65 @@ The full offline gate passed formatting, all-target check, warnings-denied Clipp
 ## Optional finished item checks · 26 December
 
 The signed calculator gate exercised a verified boots branch, both six-T1 Greatsword endpoints, and an under-level build. Against the synthetic equipped boots the swap added 66–85 Life. The rune added 14 fire resistance, with 24 total change against the current item. The optional endpoint group took 2.92 seconds in the development harness. The rest of the signed calculator suite passed. The new view reuses the upgrade worker on disposable XML and requires a separate local selection. No GGG requests were made. The desktop report previews and no-ceiling Instant Buyout query were checked in the focused 24-test run.
+
+## Crafting coverage, recovery and release review · 26 December
+
+The final rules revision for this build is `1.0.1.2.2/7`. The catalog contains 1,771 named bases across 30 classes. The reviewed tier tables match 1,663 bases. Restrictions for unverified intrinsic effects, extra pools and unused entries leave 1,622 bases across 26 classes for community weight estimates. See [source checks and exceptions](CRAFTING.md#patch-review-and-reproducing-the-tables). The 47 profiles rebuilt byte for byte from the pinned 27 inputs. A changed boots input stopped generation. Truncating the binary profile disabled its estimates. A catalog source mismatch stopped planning.
+
+A single-step rarity proof now enumerates every possible tier when the stat requirements already hold. For level 82 Rough Greaves all 129 ordinary Transmutation outcomes passed. Removing one outcome invalidated the proof. A reserved prefix prevented the guarantee. The locked Magic pair survived every applicable Regal result. No random tier is promised. Additional tests checked special prefix and suffix limits, fixed sockets, early Regal when Augmentation cannot help and stopping on incomplete input.
+
+The tracker requires one explicit choice for each unwanted starting line. A full Greatsword with five keepers and 23% T2 speed passed a confirmed unique-lowest replacement. A second script replaced two separately selected off-target lines, resolving earlier tier-only values with a full paste. The other four lines survived. A free suffix with a missing prefix no longer offers a Jawbone. The offer reroll and Light instructions follow the current reveal state. The target counter, Plan, report and progress include reserved slots and final rarity.
+
+The extracted program read the three supplied files directly. The originals and fixture copies matched byte for byte. The original sword retained its range implicit with five incompatible tiers. The new base admitted six. All three grade probabilities agreed with hand division. The two boots proofs and the 110 Life counterexample passed. The isolated data home remained empty.
+
+A separate offline enumeration checked the packaged CLI on one representative per ordinary profile with a fixed sampling seed of 822625. The three synthetic Rare cases per profile had 3+2, 1+3 and 2+1 occupied lines, with no side selection, a prefix Omen and a suffix Omen respectively. The comparison independently filtered levels, shared groups, open sides and floor exceptions from the projected data. All 17,884 weighted rows across 141 inputs and 423 grade comparisons matched. Each blocked conditional rate stayed undefined. This verifies the arithmetic and denominator membership against the supplied tables. It cannot establish the game's hidden selection weights.
+
+With the 25 December historical scenario and both models, the final packaged rehearsal ran 10,000 paths per model in 313 ms including process startup. No six-T1 path finished within the policy. Three primary and one alternate path reached five keepers. With the optional hypothetical replacement price of 17 ex and no shopping cap, primary consumption through stopping averaged 60,574.56 ex. Median was 49,521.21 and P90 was 127,300.36. The 1,000 ex cap reduced the mean to 793.15 ex. These are through-stop amounts. Completion cost remains unknown. No rehearsal wrote a receipt or used a real balance.
+
+### Windows 0.1.3 checks
+
+On Windows x64, Ryzen 7 9850X3D, formatting, all-target check and Clippy with warnings denied passed. The debug and optimized offline suites each passed 153 tests plus the signed calculator harness. The optimized crafting endpoint group took 2.53 s. Seven opt-in tests ran separately, covering Windows credential storage, the synthetic linked desktop, repeated calculator comparisons, the extracted app, private windows, engine recovery and program upgrades. The VM returned the same initial result on 50 independent before, after and restored comparisons. The offscreen checks generated 46 desktop and 16 Crafting views, including reduced width and high DPI.
+
+The release planner benchmark measured a 61.44 ms initial parse including the offline catalog. Each warmed measurement used 51 calls to the Rust service with synthetic data. Times are milliseconds.
+
+| Operation | Median | p95 |
+| --- | ---: | ---: |
+| Parse level 82 sword and check six tier predicates | 0.011 | 0.012 |
+| Solve, replay and price Magic boots | 1.001 | 1.422 |
+| New price book and independent replay | 0.054 | 0.088 |
+| Full one-Exalt report | 4.308 | 5.227 |
+
+The eight-drop offline Quick Loot benchmark ran without a calculator. Across 25 trials the cold median was 97.73 ms and p95 was 112.96 ms. Warm in-process median was 10.24 ms and p95 was 12.25 ms. Four further 25-trial cold batches alternated 0.1.2, 0.1.3, 0.1.3 and 0.1.2 in that order. Their medians were 97.34, 97.00, 96.86 and 97.43 ms. The warm service is compiled into the benchmark, so only cold starts compare the two executables.
+
+The final private ZIP is `assistant/dist/0.1.3/PoE2-Assistant-0.1.3-windows-x64.zip` (24,059,464 bytes). The six extracted files are together in `PoE2 Assistant` alongside it. The program and pack have local signed inventories. No Authenticode signature, production key or public feed is provided. The Windows build checked 29 system imports. The isolated test desktop opened in 1.63 and 0.30 seconds. On the clean extracted copy the first offline item took 109.87 ms and the two-model rehearsal took 300.58 ms. The synthetic account flow exercised consent, restart, renewal, roster, preview, save, one-request sync, both ring slots, rejection, Undo and sign-out. No live login or account data was used in Crafting.
+
+| Original | Upgrade to 0.1.3 incl. checks | Rollback incl. checks |
+| --- | ---: | ---: |
+| 0.1.0 | 6.49 s | 9.55 s |
+| 0.1.1 | 5.58 s | 7.24 s |
+| 0.1.2 | 6.32 s | 10.57 s |
+
+Each pair restored the independent calculator selection and retained the synthetic database. The harness rejected a downgrade, handled damaged selectors and verified reinstallation. The signed engine reproduced 71 / 101 / 71 Life and Spark on the dev and 0.27.0 sources. Rechecked the installed copy's manifest, calculator and +90 Life result. Previous packages remain available.
+
+| 0.1.3 artifact | SHA-256 |
+| --- | --- |
+| ZIP | `2dd8210d66a2602a8c6b2065fa6359566613e60bc15f334d80b4dfc32e779832` |
+| Executable | `986626eb5ea5d0d8202c96aa0f7cafdc7aa77a4376a4f90931a1b3ab13bde2ba` |
+| Signed application manifest | `c3a308f4bb6c2b199ecb637fb7d597613449a7a44dcf8d3cfdd8840e522d899d` |
+| Calculator pack | `891689909975659bd93cfeb2020ede9b0e304d8bdf8ee2342e9e069f67db2892` |
+
+### Upstream Lua checks on Windows
+
+The Docker daemon was unavailable. The [local alternative](BUILD.md#baseline-checks) used the fork's pinned LuaJIT `2460b3ff93a1c955de3d62cfc825de7d68dc272e`, Busted 2.2.0-1 and luautf8 0.1.6-1. The input was a disposable Git archive of `.busted`, `src`, `spec` and `runtime/lua` at `c14083d742bdd069946ae201381389bbcf9848dd`. The interpreter, test modules and synthetic profile stayed outside the shipped app. No native changes were in that archive.
+
+Under the original configuration the suite reported 1,345 successes, three failures and no errors or pending cases in 123.657 s. A second run with a callback observer reproduced the same three failures. All are `launch.promptMsg` assertions in `TestSkills_spec.lua` at cases starting on lines 539, 559 and 575. The skills file passes all 132 cases alone. In `TestItemsTab_spec.lua` the test at line 636 deletes the only item set. The following `newBuild()` refreshes an empty dropdown and the export callback in `Classes/ImportTab.lua` line 383 reads a nil value. A standalone reproduction confirmed that the error persists across another fresh build. Leaving out that one case, all 224 other item-tab and skill cases passed together.
+
+An initial split run also exposed a separate Windows issue. The standalone graphics stubs return an empty script directory. A mocked OAuth failure in `TestPoEAPIAuth_spec.lua` calls `ResetDetails` then `UpdateMain`. The settings write went to `/Settings.xml` and failed with permission denied. The other files reported 1,252 passes and three failures in that run. Redirecting only the test settings directory to the disposable export allowed the five mocked auth cases to pass and the file to save locally.
+
+With those settings and only the item-tab file separated, 1,252 other tests passed and the same three assertions detected a second stale prompt. The equivalent deletion in `TestSkillsTab_spec.lua` at line 162 leaves the skill-set dropdown empty. A separate minimal reproduction reached `ImportTab.lua` line 380 after deleting the last skill set and starting a new build. Both reproductions used only the headless helper, two initial fresh builds, a direct deletion, and two more fresh builds.
+
+With a disposable settings directory and the same 76 files explicitly ordered by PowerShell `Sort-Object FullName` with the item tab last, all 1,348 cases passed in 136.719 s. That order exercises the three skill checks before either deletion. This result is order dependent. The original suite still has the failures recorded above.
+
+The three-process check in [BUILD](BUILD.md#baseline-checks) passed 93 item-tab cases in 14.703 s, 46 skill-tab cases in 3.328 s and the remaining 1,209 cases in 139.000 s. There were no pending tests, errors or failures across those 1,348 cases. As a second partition, the 1,216 cases outside `TestSkills_spec.lua` passed in 138.469 s and its 132 cases passed alone in 20.656 s. No upstream assertions, helpers or generated data were changed.
+
+The native UI has no operation to delete the final set. Rust handles sign-in. The pack omits the upstream OAuth implementation and denies file writes. Its [bridge](../../assistant/engine/bridge.lua) checks for pending prompts before returning a result. A failed request discards the Lua VM in [the worker](../../assistant/src/engine/worker.rs). The packaged recovery test compares a known control after a malformed build, an unsupported version and an invalid import. None changed the next result.

@@ -171,7 +171,14 @@ fn grade(ui: &mut Ui, row: &Odds, tracking: bool) {
                                     MUTED
                                 },
                                 text,
-                            );
+                            )
+                            .on_hover_ui(|ui| {
+                                if let Some((source, modifier, tier)) = &entry.provenance {
+                                    ui.label(format!("{source} · {modifier} · source tier {tier}"));
+                                } else {
+                                    ui.label("Relative weight unavailable");
+                                }
+                            });
                         }
                     });
             });
@@ -218,8 +225,11 @@ pub(super) fn compare(ui: &mut Ui, comp: &Comparison, tracking: bool) {
     }
     if let Some(e) = &comp.evidence {
         ui.collapsing("Weight sources and assumptions",|ui|{
-            caption(ui,format!("{} · patch {} · {} · {}  ·  {}",e.primary,e.patch,e.class,e.variant,e.revision));
-            caption(ui,e.source);
+            caption(ui,format!("{} · catalog {} · {} · {}  ·  {}",e.primary,e.patch,e.class,e.variant,e.revision));
+            caption(ui,e.detail());
+            caption(ui,e.page.as_str());
+            caption(ui,e.source.as_str());
+            if let Some(url)=e.overrides_url{caption(ui,format!("Replacements and adjustments · {url}"));}
             if let Some(url)=e.alternative{caption(ui,format!("Inferred POE2_HTC weights · {url}"));}
             caption(ui,"Main model chooses by weight from the whole eligible pool. The side-first comparison uses equally likely open sides, then weights within that side. Neither estimates individual numeric rolls.");
         });
@@ -303,9 +313,11 @@ impl Form {
                         .filter(|m| m.modifier.side == Side::Prefix)
                         .count();
                     ui.label(format!(
-                        "{} / 3 prefixes   ·   {} / 3 suffixes",
+                        "{} / {} prefixes   ·   {} / {} suffixes",
                         n,
-                        c.affixes.len() - n
+                        item.capacity(Side::Prefix),
+                        c.affixes.len() - n,
+                        item.capacity(Side::Suffix)
                     ));
                 }
                 caption(

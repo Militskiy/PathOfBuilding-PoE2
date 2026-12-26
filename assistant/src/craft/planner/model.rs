@@ -175,8 +175,49 @@ impl Item {
             .filter(|l| l.modifier.side == side)
             .count()
     }
+    /// Fixed RePoE implicit IDs checked against the allowed modifier count
+    /// tooltip. A normal item cannot have explicit affixes. A penalty can
+    /// reduce a Magic side to zero, never to a negative number.
+    pub fn capacity_at(&self, rarity: Rarity, side: Side) -> usize {
+        if rarity == Rarity::Normal {
+            return 0;
+        }
+        let mut delta = 0isize;
+        for id in &self.spec.implicit_ids {
+            let (prefix, suffix) = match id.as_str() {
+                "RingImplicitPrefixSuffixAllowed1" | "AmuletImplicitPrefixSuffixAllowed1" => {
+                    (1, -1)
+                }
+                "RingImplicitPrefixSuffixAllowed2" | "AmuletImplicitPrefixSuffixAllowed2" => {
+                    (-1, 1)
+                }
+                "RingImplicitPrefixSuffixAllowed3" | "AmuletImplicitPrefixSuffixAllowed3" => {
+                    (2, -2)
+                }
+                "RingImplicitPrefixSuffixAllowed4" | "AmuletImplicitPrefixSuffixAllowed4" => {
+                    (-2, 2)
+                }
+                "AmuletImplicitPrefixSuffixAllowed5" | "AmuletImplicitPrefixSuffixAllowed7" => {
+                    (-1, 0)
+                }
+                "AmuletImplicitPrefixSuffixAllowed6" | "AmuletImplicitPrefixSuffixAllowed8" => {
+                    (0, -1)
+                }
+                "AmuletImplicitPrefixSuffixAllowed9" => (-1, -1),
+                _ => continue,
+            };
+            delta += if side == Side::Prefix { prefix } else { suffix };
+        }
+        rarity.capacity().saturating_add_signed(delta)
+    }
+    pub fn capacity(&self, side: Side) -> usize {
+        self.capacity_at(self.rarity, side)
+    }
+    pub fn full(&self) -> bool {
+        self.open(Side::Prefix) == 0 && self.open(Side::Suffix) == 0
+    }
     pub fn open(&self, side: Side) -> usize {
-        self.rarity.capacity().saturating_sub(self.count(side))
+        self.capacity(side).saturating_sub(self.count(side))
     }
     pub fn line(&self, family: &str) -> Option<&Line> {
         self.affixes
@@ -209,9 +250,10 @@ impl Item {
         ensure!(self.sockets.len() <= 6, "Too many sockets");
         for side in [Side::Prefix, Side::Suffix] {
             ensure!(
-                self.count(side) <= self.rarity.capacity(),
-                "Too many {}es for this rarity",
-                side.label()
+                self.count(side) <= self.capacity(side),
+                "Too many {}es for this base and rarity. Maximum {}.",
+                side.label(),
+                self.capacity(side)
             );
         }
         ensure!(
@@ -248,7 +290,16 @@ impl Item {
         Ok(())
     }
     pub fn check_ready(&self) -> Result<()> {
+        library().check_revision()?;
         self.validate()?;
+        ensure!(
+            !self.base.starts_with("[DNT"),
+            "This catalog entry is a placeholder or unused."
+        );
+        ensure!(
+            self.spec.hidden.iter().all(|v| v.display_only()),
+            "Unverified hidden base effect."
+        );
         ensure!(
             self.restrictions.is_empty(),
             "{}",

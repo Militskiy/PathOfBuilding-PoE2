@@ -120,6 +120,8 @@ pub struct PoolEntry {
     pub weight: Option<u32>,
     pub alternate: Option<u32>,
     pub provisional: bool,
+    /// Source, public modifier key and its original tier in the pinned class file.
+    pub provenance: Option<(&'static str, String, u32)>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Odds {
@@ -190,7 +192,7 @@ impl Odds {
         let mut all = Mass::default();
         let mut other = Mass::default();
         let mut sides = [Mass::default(), Mass::default()];
-        let compare = model.is_some_and(|m| m.info().alternative.is_some());
+        let compare = model.is_some_and(Model::has_alternate);
         for m in pool {
             let row = PoolEntry {
                 id: m.id.clone(),
@@ -201,6 +203,7 @@ impl Odds {
                 weight: model.map(|w| w.weight(m, false)),
                 alternate: model.filter(|_| compare).map(|w| w.weight(m, true)),
                 provisional: model.is_some_and(|w| w.provisional(m)),
+                provenance: model.map(|w| w.provenance(m)),
             };
             if let Some(v) = row.weight {
                 all.add(&row, v);
@@ -437,13 +440,14 @@ pub(super) fn estimate(
                 report.current=compare(item,&req.goals,roll.clone(),None,book).ok();
                 let active=report.current.as_ref().and_then(|v|v.rows.iter().find(|r|r.roll.grade==roll.grade));
                 let primary=active.and_then(Odds::selected_rate);
-                let mut s=format!("Accepted modifier on this use · {}",percent(primary));
+                let mut s=format!("Estimated chance of an accepted modifier · {}",percent(primary));
                 if let Some(other)=active.and_then(|v|v.alternate.as_ref()).and_then(|r|r.accepted){s.push_str(&format!(" · alternative {}",percent(Some(other))));}
-                if let Some(split)=active.and_then(|v|v.side_first.as_ref()).and_then(|r|r.accepted){s.push_str(&format!(" · even side first {}",percent(Some(split))));}
+                if let Some(split)=active.and_then(|v|v.side_first.as_ref()).and_then(|r|r.accepted){s.push_str(&format!(" · equal side chances {}",percent(Some(split))));}
                 if primary.is_none(){s.push_str(". No complete weights or numeric roll distribution.")}
                 if roll.remove.is_some(){s.push_str(" Conditional on the exact highlighted removal.")}
                 s
             }
+            Operation::Forced{method:super::Method::Upgrade,..}=>format!("Guaranteed under the displayed rules. All {} possible tiers pass replay. The actual modifier is random.",step.choices.len()),
             Operation::Forced{..}=>"All legal outcomes satisfy this step of the replayed proof. Specific numeric rolls have unknown odds.".into(),
             Operation::Fracture=>"Every eligible line was accepted. Which one fractures is random. Individual probabilities are unknown.".into(),
             Operation::Well|Operation::Echo|Operation::Bone{..}=>"Reveal probabilities are unknown. Ordinary Exalted Orb weights do not apply.".into(),

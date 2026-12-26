@@ -29,8 +29,27 @@ Saved builds remain available offline. Use Undo for the last change.
 This engine cannot import Squire equipment. An incomplete import leaves the
 stored build and Undo point intact. Review any quest and item warnings.
 
-Keyboard shortcuts work throughout the desktop. Press Alt+1 through Alt+7
-to switch pages in sidebar order and Alt+U to open Updates and recovery.
+A character with passive nodes from an older tree can open in read-only view.
+Its gear and skills can be inspected. Save and character calculations need a
+compatible tree. Your existing snapshot is preserved.
+
+Open Crafting (Alt+8) and choose an example or paste one item as JSON. You can
+also select Plan craft for a drop or a base. Inspect the recognized affixes,
+choose the targets, then review Plan. A guarantee covers every outcome of the
+listed steps within the stated rules. Read the assumptions before spending.
+Unknown odds and missing prices stay unknown. Materials reads this league's
+local exchange quotes. Use Market Cache for a separate, optional refresh.
+Example prices and the dated snapshot are illustrations.
+
+Check one Exalted Orb to compare grades and Omens. For conditional instructions
+enable risky planning. Record only outcomes you observed. Undo changes this
+session's record only. Rehearse simulates 10,000 paths without spending. The
+session ends on closing the app or changing league. Copy your report first.
+No sign-in, character or live trade query is needed.
+
+Alt+1 through Alt+7 still select Quick Loot, Upgrade Check, Loot History,
+Unique Prices, Crafting Bases, Currency Exchange and Market Cache in order.
+Alt+8 selects Crafting. Alt+U opens Updates and recovery.
 Use Ctrl+F to filter table rows, Page Up and Page Down to move through pages,
 Tab and Shift+Tab to move focus, Space to select a drop, Enter to open details
 and Escape to dismiss a dialog. Choose Copy row and details for clipped values.
@@ -51,7 +70,7 @@ A compatible calculator takes effect immediately. To use a new application,
 close the app and reopen the same original executable. Keep its folder intact.
 Recovery validates a previous version before changing the selection. If an
 installed version is damaged, use the original executable to open Recovery.
-Keep this local build private. It has no public distribution or live login test.
+Keep this local development build private. It is not a public release.
 
 DATA
 

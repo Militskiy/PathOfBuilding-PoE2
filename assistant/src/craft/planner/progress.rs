@@ -41,6 +41,7 @@ pub struct Progress {
     pub used: Counts,
     pub consumed: Money,
     pub purchased: Money,
+    pub can_aim: bool,
     pub can_fracture: bool,
     pub can_desecrate: bool,
     pub remaining: super::Resources,
@@ -59,7 +60,41 @@ pub struct Step {
     pub needs_price_ack: bool,
     pub blocked: Option<String>,
 }
+/// A label in the target editor is not consent to remove anything.
+/// Only the separately selected unlocked line can enter a recovery branch.
+pub fn replaceable(item: &Item, goals: &super::Goals, line: &Line) -> bool {
+    (item.rarity == super::Rarity::Rare
+        || item.rarity == super::Rarity::Magic && item.affixes.len() >= 2)
+        && !line.fractured
+        && goals.intent(line) != super::Intent::Keep
+        && !goals.hard().any(|g| !g.total && g.matches_line(line))
+}
 impl Journal {
+    pub(super) fn review_state(&self, item: &Item, req: &Request, proof: &Proof) -> Result<State> {
+        let mut state = self.state.clone();
+        if req.strategy.risk
+            && proof.status == Status::NoProof
+            && let Some(id) = &req.strategy.replace
+        {
+            ensure!(
+                state.phase == Phase::Work && state.miss.is_none(),
+                "Resolve the current observation before selecting a starting modifier."
+            );
+            ensure!(
+                item.affixes.iter().any(|line| line.modifier.id == *id
+                    && replaceable(item, &req.goals, line)
+                    && self.prior.first().is_none_or(|start| start
+                        .item
+                        .affixes
+                        .iter()
+                        .any(|original| original.modifier.id == line.modifier.id
+                            && (original.rolls.is_none() || original.same_roll(line))))),
+                "Choose one unwanted starting modifier marked May replace or Improve. Keepers, fractures and required matches are protected."
+            );
+            state.miss = Some(id.clone());
+        }
+        Ok(state)
+    }
     pub fn undo(&mut self, req: &mut Request) -> Result<Item> {
         let prev = self.prior.pop().context("No recorded step to undo")?;
         self.entries.pop();
@@ -132,7 +167,8 @@ impl Journal {
     ) -> Result<()> {
         ensure!(
             self.matches(&report.item, &report.league)
-                && self.state == report.progress.state
+                && self.review_state(&report.item, &report.request, &report.proof)?
+                    == report.progress.state
                 && self.entries.len() == report.progress.receipts.len(),
             "A newer step was recorded. Review the current item."
         );
@@ -163,41 +199,107 @@ impl Journal {
     }
 }
 
-fn sequence(item: &Item, req: &Request, state: &State, proof: &Proof) -> Vec<String> {
-    if let Some(plan) = &proof.selected
-        && state.miss.is_none()
-        && state.phase == Phase::Work
-    {
-        return plan
+fn sequence(
+    item: &Item,
+    req: &Request,
+    state: &State,
+    proof: &Proof,
+    op: &Operation,
+) -> Vec<String> {
+    use super::{Finale, Rarity};
+    if let Some(plan) = &proof.selected {
+        // Never present a future roll-dependent continuation as unconditional.
+        let mut common = plan
             .paths
             .first()
-            .map_or_else(Vec::new, |s| s.operations.clone());
+            .map_or_else(Vec::new, |p| p.operations.clone());
+        for path in &plan.paths {
+            let count = common
+                .iter()
+                .zip(&path.operations)
+                .take_while(|(a, b)| a == b)
+                .count();
+            common.truncate(count);
+        }
+        if plan.paths.iter().any(|p| p.operations.len() > common.len()) {
+            common
+                .push("Record the observed roll and use its matching continuation in Plan.".into());
+        }
+        return common;
     }
-    if !req.strategy.risk || matches!(proof.status, Status::Conflicting) {
+    if !req.strategy.risk || proof.status != Status::NoProof {
         return vec![];
     }
-    let mut v = vec![];
-    if item.rarity == super::Rarity::Normal || state.phase == Phase::OpeningMiss {
-        v.push("Transmute. Keep a requested opening prefix. Only an opening miss can use a separate matching base.".into());
+    const CHECK: &str = "Verify every required family and tier together. Stop on any unexpected change, insufficient funds or ambiguous selection.";
+    const RECOVER: &str = "Recover each Rare miss before adding another line. Prefer the only removable line on its side, otherwise the uniquely lowest modifier level. Never guess a tie. A Lock preview must show exactly the unwanted line before Annulment.";
+    const REVEAL: &str = "Check the Well of Souls for the exact missing tier. Reroll the offers at most once with Echoes. On a miss, confirm one marked line and clear only that mark with Light and an Orb of Annulment.";
+    let mut v = Vec::<String>::new();
+    if matches!(state.phase, Phase::Reveal | Phase::SecondReveal) {
+        if state.phase == Phase::SecondReveal {
+            v.push("No further reroll of this offer. At the Well, choose the exact target if offered. Otherwise confirm the single marked miss before Light and Annulment.".into());
+        } else {
+            v.push(REVEAL.into());
+        }
+        v.push(CHECK.into());
+        return v;
     }
-    if item.rarity != super::Rarity::Rare {
-        v.push("Augment once. On a missed suffix, confirm the sole removable suffix and retry after Dextral Annulment on this same item.".into());
-        v.push("Regal with two accepted Magic affixes. A Rare item stays Rare.".into());
+    if matches!(op, Operation::Bone { .. } | Operation::Light) {
+        if matches!(op, Operation::Light) {
+            v.push(
+                "Remove only the verified mark. Recheck all five keepers on this same item.".into(),
+            );
+        }
+        v.push("With five keepers and one open slot for the missing tier, use the selected Jawbone. Stop if the slot or marking differs.".into());
+        v.push(REVEAL.into());
+        v.push(CHECK.into());
+        return v;
     }
-    v.push("Add missing groups one at a time. Restrict the side while both sides are open. Check the actual tier after every use.".into());
-    v.push("Recover a miss first. Prefer the only removable line on its side, otherwise the uniquely lowest modifier level. Never guess a tie.".into());
-    v.push("Optional fracture only when all four or five values are acceptable. The locked line is random.".into());
-    if req.strategy.final_slot != super::Finale::Exalt
+    if state.phase == Phase::OpeningMiss {
+        v.push("Set the first miss aside. Confirm a fresh matching Normal base and count its cost before trying again.".into());
+    } else if state.miss.is_some() {
+        v.push("Resolve the current removal first. Check the exact highlighted modifier. An unsafe preview or changed selection stops the route.".into());
+    }
+    if item.rarity == Rarity::Normal || state.phase == Phase::OpeningMiss {
+        let opening = match super::wanted_side(item, &req.goals) {
+            Some(super::Side::Prefix) => "prefix",
+            Some(super::Side::Suffix) => "suffix",
+            None => "modifier",
+        };
+        v.push(format!("Transmute. Keep a requested opening {opening}. Only an opening miss can use a separate matching base."));
+    }
+    if item.rarity != Rarity::Rare {
+        if item.rarity == Rarity::Normal
+            || route::can_augment_toward(item, &req.goals)
+            || state.miss.is_some()
+        {
+            v.push("Augment only if an open Magic slot can add a needed modifier. On a miss, confirm the only removable line on that side. Use Dextral Annulment for a suffix or Sinistral for a prefix. Retry on the same item.".into());
+        }
+        if req.goals.final_rarity == Some(Rarity::Magic) {
+            v.push(CHECK.into());
+            return v;
+        }
+        v.push("Use a Regal Orb if targets remain and no Magic addition can help. A Rare item stays Rare.".into());
+    }
+    if item.affixes.len() < 5 {
+        v.push("Until all goals hold or five lines are accepted, add missing groups one at a time. Restrict the side while both sides are open. Check the actual tier after every use.".into());
+        if !item.fractured() {
+            v.push("Optional fracture only when all four or five values are acceptable. The locked line is random.".into());
+        }
+    }
+    v.push(RECOVER.into());
+    if item.affixes.len() < 5
+        && req.strategy.final_slot != Finale::Exalt
         && (item.spec.tags.iter().any(|t| t == "weapon") || item.spec.class == "Quiver")
     {
-        v.push("With five keepers, desecrate the final slot. Check the Well, reroll offers at most once or clear just the marked miss with Light.".into());
-    } else {
+        v.push("If five keepers leave one eligible target and the planner confirms a Jawbone, desecrate only the open slot.".into());
+        v.push(REVEAL.into());
+    } else if !item.full() {
         v.push(
-            "Use only an eligible open slot. Exaltation cannot add a seventh ordinary affix."
+            "Use the chosen Exalt only for an eligible open slot. Recheck after each attempt."
                 .into(),
         );
     }
-    v.push("Verify every required family and tier together. Stop on any unexpected change, insufficient funds or ambiguous selection.".into());
+    v.push(CHECK.into());
     v
 }
 pub(super) fn plan(
@@ -210,9 +312,12 @@ pub(super) fn plan(
     cancel: &Cancel,
 ) -> Result<Progress> {
     cancel.check()?;
-    let state = &journal.state;
+    let selected = journal.review_state(item, req, proof);
+    let state = selected.as_ref().unwrap_or(&journal.state);
     let choice = if let Some(w) = warning {
         Err(anyhow::anyhow!("{w}"))
+    } else if let Err(e) = &selected {
+        Err(anyhow::anyhow!("{e}"))
     } else {
         route::next(item, req, proof, state, &journal.original())
             .and_then(|op| describe(item, req, state, op, book, proof))
@@ -221,17 +326,29 @@ pub(super) fn plan(
         Ok(v) => (Some(v), None),
         Err(e) => (None, Some(e.to_string())),
     };
+    let ready = warning.is_none()
+        && selected.is_ok()
+        && !matches!(
+            proof.status,
+            Status::Incomplete | Status::Conflicting | Status::Satisfied
+        );
     Ok(Progress {
         state: state.clone(),
+        list: next
+            .as_ref()
+            .map_or_else(Vec::new, |step| sequence(item, req, state, proof, &step.op)),
         next,
         stop,
-        list: sequence(item, req, state, proof),
         receipts: journal.entries.clone(),
         used: journal.used(),
         consumed: journal.total(|b| b.consumed),
         purchased: journal.total(|b| b.shopping),
-        can_fracture: route::can_fracture(item, state, &req.goals),
-        can_desecrate: route::can_bone(item, state),
+        can_aim: ready
+            && (item.rarity == super::Rarity::Rare
+                || item.rarity == super::Rarity::Magic
+                    && !route::can_augment_toward(item, &req.goals)),
+        can_fracture: ready && route::can_fracture(item, state, &req.goals),
+        can_desecrate: ready && route::can_bone(item, state, &req.goals),
         remaining: book.resources.clone(),
     })
 }
@@ -279,7 +396,9 @@ fn describe(
     let (instruction,check,miss)=match &op{
         Operation::Forced{material,method}=>{
             let r=recipe::legal(item,&req.goals,material)?;
-            if *method==Method::Promote{
+            if *method==Method::Upgrade{
+                choices=recipe::upgrade_roll(material).context("Unknown upgrade currency")?.pool(item)?;
+            }else if *method==Method::Promote{
                 choices.push(super::library().modifier(&item.base,r.modifier.as_deref().context("Expected an Essence outcome")?)?);
             }
             (format!("{} {}",r.requires,r.effect),r.check,pause.into())
@@ -304,7 +423,7 @@ fn describe(
             };
             let miss=match roll.orb{
                 Orb::Transmutation=>"Set the missed item aside. Only this opening can use a new base.",
-                Orb::Augmentation=>"Remove only the missed side with its matching Annulment Omen, then augment the same item again.",
+                Orb::Augmentation=>"Only when the miss is the sole removable line on its side, use the matching Annulment Omen and retry on this item. Otherwise stop.",
                 _=>"Do not add another line. Recover the miss first and stay on this Rare item."
             };
             (instruction,check.into(),miss.into())

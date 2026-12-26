@@ -4,7 +4,6 @@ use anyhow::{Context, Result, ensure};
 use flate2::{Compression, write::ZlibEncoder};
 use mlua::{Lua, LuaSerdeExt, Table};
 use pob2_optimizer::catalog;
-use rusqlite::Connection;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -46,14 +45,6 @@ const CLASSES: &[&str] = &[
     "Wand",
     "Warstaff",
 ];
-
-fn text(db: &Connection, id: &str) -> Result<String> {
-    Ok(catalog::plain(
-        catalog::by_id(db, "modifier", id)?.context("implicit ID")?["text"]
-            .as_str()
-            .unwrap_or(""),
-    ))
-}
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
@@ -99,10 +90,20 @@ fn main() -> Result<()> {
             continue;
         }
         let mut implicits = vec![];
+        let mut implicit_ids = vec![];
+        let mut hidden = vec![];
         for key in data["implicits"].as_array().into_iter().flatten() {
-            implicits.push(text(&db, key.as_str().context("bad implicit")?)?);
+            let key = key.as_str().context("bad implicit")?;
+            let m = catalog::by_id(&db, "modifier", key)?.context("implicit ID")?;
+            let text = catalog::plain(m["text"].as_str().unwrap_or(""));
+            if text.trim().is_empty() {
+                hidden.push(json!({"id":key,"stats":m["stats"],"grants":m["grants_effects"]}));
+            } else {
+                implicit_ids.push(key);
+                implicits.push(text);
+            }
         }
-        bases.insert(base.name,json!({"id":id,"class":base.item_class,"drop_level":base.drop_level,"pool":pool,"tags":data["tags"],"implicits":implicits,"properties":data["properties"],"requirements":data["requirements"]}));
+        bases.insert(base.name,json!({"id":id,"class":base.item_class,"drop_level":base.drop_level,"pool":pool,"tags":data["tags"],"implicits":implicits,"implicit_ids":implicit_ids,"hidden":hidden,"properties":data["properties"],"requirements":data["requirements"]}));
         if pools.contains_key(&pool) {
             continue;
         }

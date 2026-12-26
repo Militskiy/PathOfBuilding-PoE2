@@ -49,6 +49,8 @@ pub enum Finale {
 #[serde(default, deny_unknown_fields)]
 pub struct Strategy {
     pub risk: bool,
+    /// A separately selected unprotected starting line. Never inferred from a failed goal.
+    pub replace: Option<String>,
     pub grade: Grade,
     pub aim: Aim,
     pub final_slot: Finale,
@@ -60,6 +62,7 @@ pub struct Strategy {
 }
 impl Strategy {
     pub fn reset_once(&mut self) {
+        self.replace = None;
         self.fracture = false;
         self.lock = false;
         self.reroll = false;
@@ -152,7 +155,7 @@ impl Operation {
                 | Self::Well
                 | Self::Fracture
                 | Self::Forced {
-                    method: Method::Promote,
+                    method: Method::Promote | Method::Upgrade,
                     ..
                 }
         )
@@ -169,13 +172,30 @@ pub fn can_fracture(item: &Item, state: &State, goals: &Goals) -> bool {
             goals.intent(l) == Intent::Keep && goals.hard().any(|g| !g.total && g.matches_line(l))
         })
 }
-pub fn can_bone(item: &Item, state: &State) -> bool {
-    item.rarity == Rarity::Rare
-        && item.affixes.len() == 5
-        && !item.marked()
-        && state.miss.is_none()
-        && state.phase == Phase::Work
-        && (item.spec.tags.iter().any(|s| s == "weapon") || item.spec.class == "Quiver")
+pub fn can_bone(item: &Item, state: &State, goals: &Goals) -> bool {
+    if item.rarity != Rarity::Rare
+        || item.affixes.len() != 5
+        || item.full()
+        || item.marked()
+        || state.miss.is_some()
+        || state.phase != Phase::Work
+        || !(item.spec.tags.iter().any(|s| s == "weapon") || item.spec.class == "Quiver")
+        || item.affixes.iter().any(|l| goals.intent(l) != Intent::Keep)
+    {
+        return false;
+    }
+    // A free suffix cannot accept a missing prefix. Never use a Jawbone
+    // to try to replace an occupied group or consume a reserved slot.
+    let mut missing = goals.hard().filter(|g| !g.met(item));
+    let Some(goal) = missing.next() else {
+        return false;
+    };
+    !goal.total
+        && goal.tier.is_some()
+        && missing.next().is_none()
+        && super::eligible(item, None, 0)
+            .into_iter()
+            .any(|m| goal.possible(m) && item.open(m.side) > goals.free(m.side))
 }
 pub fn wanted_side(item: &Item, goals: &Goals) -> Option<Side> {
     [Side::Prefix, Side::Suffix].into_iter().find(|&side| {
@@ -246,6 +266,15 @@ fn divine_allowed(item: &Item, goals: &Goals, original: &[super::Line]) -> bool 
             .iter()
             .any(|l| !l.fractured && super::ranges(&l.modifier.effect).iter().any(|v| !v.fixed()))
 }
+/// Check all ordinary tiers before deciding whether to leave Magic.
+pub(super) fn can_augment_toward(item: &Item, goals: &Goals) -> bool {
+    if item.rarity != Rarity::Magic || item.full() || item.affixes.is_empty() {
+        return false;
+    }
+    let roll = Roll::new(Orb::Augmentation, Grade::Ordinary);
+    roll.pool(item)
+        .is_ok_and(|rows| rows.iter().any(|m| roll.accepts(item, goals, m)))
+}
 pub fn next(
     item: &Item,
     req: &Request,
@@ -255,6 +284,10 @@ pub fn next(
 ) -> Result<Operation> {
     let s = &req.strategy;
     let goals = &req.goals;
+    ensure!(
+        proof.status != Status::Incomplete,
+        "Resolve the incomplete input or rule check before planning a spend."
+    );
     ensure!(
         proof.status != Status::Conflicting,
         "Resolve the target conflicts first."
@@ -388,7 +421,7 @@ pub fn next(
     ensure!(
         goals.final_rarity.is_none_or(|v| match item.rarity {
             Rarity::Normal => v >= Rarity::Magic,
-            Rarity::Magic if item.affixes.len() < 2 => v >= Rarity::Magic,
+            Rarity::Magic if can_augment_toward(item, goals) => v >= Rarity::Magic,
             _ => v == Rarity::Rare,
         }),
         "The next operation violates the final rarity constraint."
@@ -402,21 +435,14 @@ pub fn next(
     }
     let orb = match item.rarity {
         Rarity::Normal => Orb::Transmutation,
-        Rarity::Magic if item.affixes.len() == 1 => Orb::Augmentation,
-        Rarity::Magic if item.affixes.len() == 2 => Orb::Regal,
+        Rarity::Magic if can_augment_toward(item, goals) => Orb::Augmentation,
+        Rarity::Magic if !item.affixes.is_empty() => Orb::Regal,
         Rarity::Magic => bail!("This Magic item needs a verified opening modifier."),
-        Rarity::Rare if item.affixes.len() >= 6 => {
+        Rarity::Rare if item.full() => {
             bail!("This Rare is full. No automatic removal of an existing line.")
         }
         Rarity::Rare => {
-            if s.final_slot != Finale::Exalt
-                && can_bone(item, state)
-                && goals
-                    .hard()
-                    .filter(|g| !g.met(item))
-                    .all(|g| !g.total && g.tier.is_some())
-                && goals.hard().filter(|g| !g.met(item)).count() == 1
-            {
+            if s.final_slot != Finale::Exalt && can_bone(item, state, goals) {
                 let ancient = s.final_slot == Finale::Ancient;
                 ensure!(
                     !ancient || item.item_level >= 40,
@@ -450,10 +476,11 @@ pub fn next(
         rows.iter().any(|m| roll.accepts(item, goals, m)),
         "This grade or side cannot add a needed modifier. Try another grade, side or a new explicit target."
     );
-    if item.rarity == Rarity::Rare {
+    if orb.resulting() == Rarity::Rare || goals.final_rarity == Some(Rarity::Magic) {
+        let basis = roll.prepared(item)?;
         for side in [Side::Prefix, Side::Suffix] {
             ensure!(
-                item.open(side) > goals.free(side) || !rows.iter().any(|m| m.side == side),
+                basis.open(side) > goals.free(side) || !rows.iter().any(|m| m.side == side),
                 "The addition can use reserved space. Choose a permitted side or revise the reservation."
             );
         }

@@ -127,6 +127,79 @@ impl Install {
     fn version(&self) -> &str {
         self.source.application.as_deref().unwrap()
     }
+    fn pages(&self, version: &str) -> Result<bool> {
+        let info = self.call(&["desktop-info"])?;
+        let pages = info["pages"].as_array().context("Missing native pages")?;
+        let original = [
+            "Quick Loot",
+            "Upgrade Check",
+            "Loot History",
+            "Unique Prices",
+            "Crafting Bases",
+            "Currency Exchange",
+            "Market Cache",
+        ];
+        let planner = !matches!(version, "0.1.0" | "0.1.1" | "0.1.2");
+        ensure!(
+            info["version"] == version
+                && info["database"] == "ok"
+                && info["engine"]["started"] == false
+                && pages.len() == original.len() + usize::from(planner)
+                && original.iter().zip(pages).all(|(name, p)| p == *name)
+                && (!planner || pages[7] == "Crafting"),
+            "Unexpected native desktop inventory"
+        );
+        Ok(planner)
+    }
+    fn check_planner(&self) -> Result<()> {
+        let boots = self.call(&[
+            "plan-craft",
+            "--league",
+            "Practice",
+            "--example",
+            "boots",
+            "--example-prices",
+            "--compare-saved",
+            "Example",
+        ])?;
+        let cost = &boots["proof"]["selected"]["worst"]["consumed"];
+        ensure!(
+            boots["proof"]["status"] == "Guaranteed"
+                && cost["ex"] == 6.
+                && cost["div"] == 0.06
+                && boots["comparison"]["engine_version"] == self.source.engine.version
+                && boots["comparison"]["rows"]
+                    .as_array()
+                    .is_some_and(|rows| !rows.is_empty()),
+            "Packaged proof, price or optional build comparison failed"
+        );
+        let start = Instant::now();
+        let rehearsal = self.call(&[
+            "plan-craft",
+            "--league",
+            "Conquerors of Wraeclast",
+            "--example",
+            "sword82",
+            "--risk",
+            "--rehearse",
+            "--snapshot-prices",
+        ])?;
+        let paths = &rehearsal["rehearsal"]["primary"];
+        ensure!(
+            paths["trials"] == 10000
+                && paths["reasons"]["Preview"] == 7064
+                && paths.get("consumed").is_some_and(Value::is_null)
+                && rehearsal["progress"]["receipts"]
+                    .as_array()
+                    .is_some_and(Vec::is_empty),
+            "Packaged seeded rehearsal changed or charged imaginary materials"
+        );
+        println!(
+            "Offline packaged Greatsword rehearsal including startup {:.2} ms",
+            pack::millis(start)
+        );
+        Ok(())
+    }
     fn db(&self) -> Result<String> {
         Ok(digest(fs::read(storage::database(&self.home))?))
     }
@@ -229,12 +302,7 @@ fn native_window() -> Result<()> {
 #[ignore = "requires an extracted signed release"]
 fn offline_package() -> Result<()> {
     let test = Install::clean()?;
-    let info = test.call(&["desktop-info"])?;
-    ensure!(
-        info["database"] == "ok"
-            && info["pages"].as_array().is_some_and(|p| p.len() == 7)
-            && info["engine"]["started"] == false
-    );
+    let planner = test.pages(test.version())?;
     ensure!(!storage::database(&test.home).exists());
     let account = test.call(&["account-session"])?;
     ensure!(account["linked"] == false && account["scope"] == "account:characters");
@@ -242,6 +310,10 @@ fn offline_package() -> Result<()> {
     test.drops()?;
     println!("First offline item {:.2} ms", pack::millis(start));
     let before = test.import_character()?;
+    if planner {
+        test.check_planner()?;
+        ensure!(test.db()? == before, "Planner changed the saved database");
+    }
     let gear = test.call(&[
         "gear-check",
         "Example",
@@ -261,6 +333,21 @@ fn offline_package() -> Result<()> {
     fs::rename(test.folder.join("held.index"), test.folder.join(INDEX))?;
     fs::rename(test.folder.join(BASELINE), test.folder.join("held.pack"))?;
     test.reject(&["updates", "verify"])?;
+    if planner {
+        let odds = test.call(&[
+            "plan-craft",
+            "--league",
+            "Practice",
+            "--example",
+            "one-exalt",
+            "--grade",
+            "ordinary",
+        ])?;
+        ensure!(
+            odds["odds"]["exalt"]["rows"][0]["mass"]["pool"] == 59675,
+            "The embedded One Exalt catalog must work without the calculator"
+        );
+    }
     let replay = test.call(&[
         "quick-loot",
         "--league",
@@ -449,6 +536,19 @@ fn application_pair() -> Result<()> {
     );
     let status = test.call(&["updates", "status"])?;
     ensure!(status["application"] == version && status["previous_application"]["id"] == "original");
+    if test.pages(version)? {
+        let sword = test.call(&["plan-craft", "--league", "Practice", "--example", "sword73"])?;
+        ensure!(
+            sword["conflicts"].as_array().is_some_and(|c| c.len() == 5)
+                && sword["eligibility"].as_array().is_some_and(|e| e
+                    .iter()
+                    .filter(|v| v["allowed"] == true)
+                    .count()
+                    == 1)
+                && test.db()? == before,
+            "Upgraded planner failed item level validation or changed data"
+        );
+    }
     let first = test.folder.to_str().context("Test folder")?;
     test.reject(&["updates", "check", "--source", first])?;
     test.reject(&["updates", "restore", "--expected", "wrong"])?;

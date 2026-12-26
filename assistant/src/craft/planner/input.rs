@@ -70,24 +70,73 @@ pub fn normal(name: &str, level: u32) -> Result<Item> {
         .get(name)
         .context("Unknown or ambiguous base. Choose a standard equipment base.")?
         .clone();
+    let mut restrictions: Vec<String> = spec
+        .hidden
+        .iter()
+        .filter(|v| !v.display_only())
+        .map(|v| format!("{} needs a separate effect review.", v.id))
+        .collect();
+    if spec
+        .implicit_ids
+        .iter()
+        .any(|id| id == "ItemCanAlsoRollRingMods")
+    {
+        restrictions.push("This armour also rolls ring modifiers. The combined pool and dual quality need separate verification.".into());
+    }
+    if spec.implicit_ids.iter().any(|id| {
+        matches!(
+            id.as_str(),
+            "AmuletImplicitPrefixSuffixAllowed7"
+                | "AmuletImplicitPrefixSuffixAllowed8"
+                | "AmuletImplicitPrefixSuffixAllowed9"
+        )
+    }) {
+        restrictions.push("Possible variable base implicit. Verify the actual modifier limits and granted effects before crafting.".into());
+    }
+    if name.starts_with("[DNT") {
+        restrictions.push(
+            "This game data entry is marked as a placeholder or unused. Choose a released base."
+                .into(),
+        );
+    }
     let item = Item {
         base: name.into(),
         item_level: level,
         rarity: Rarity::Normal,
         quality: 0,
         implicits: spec.implicits.clone(),
+        sockets: vec!["empty".into(); fixed_sockets(&spec)],
         spec,
         enchants: vec![],
-        sockets: vec![],
         affixes: vec![],
-        restrictions: vec![],
+        restrictions,
     };
     item.validate()?;
     Ok(item)
 }
+fn fixed_sockets(b: &super::Base) -> usize {
+    if b.implicit_ids
+        .iter()
+        .any(|id| id == "MaceImplicitHasXSockets")
+        && b.implicits.iter().any(|v| v == "Has 3 Sockets")
+    {
+        3
+    } else {
+        0
+    }
+}
 pub fn socket_limit(item: &Item) -> usize {
     let b = &item.spec;
-    if b.class == "Body Armour" || b.tags.iter().any(|t| t == "twohand") {
+    let fixed = fixed_sockets(b);
+    if fixed > 0 {
+        fixed
+    } else if b
+        .implicit_ids
+        .iter()
+        .any(|id| id == "SwordImplicitMaximumSockets1")
+        || b.class == "Body Armour"
+        || b.tags.iter().any(|t| t == "twohand")
+    {
         2
     } else if matches!(b.class.as_str(), "Amulet" | "Belt" | "Ring" | "Quiver") {
         0
@@ -233,7 +282,12 @@ pub fn read_item(raw: &str) -> Result<Item> {
         item.implicits = lines;
     }
     for (side, entries) in [(Side::Prefix, data.prefixes), (Side::Suffix, data.suffixes)] {
-        ensure!(entries.len() <= 3, "More than three affixes on one side");
+        ensure!(
+            entries.len() <= item.capacity(side),
+            "Too many {}es for this base and rarity. Maximum {}.",
+            side.label(),
+            item.capacity(side)
+        );
         for (k, v) in entries {
             item.affixes.push(by_family(&item.base, side, &k, v)?);
         }
@@ -242,6 +296,10 @@ pub fn read_item(raw: &str) -> Result<Item> {
 }
 fn finish(mut item: Item) -> Result<Item> {
     item.validate()?;
+    if item.sockets.len() < fixed_sockets(&item.spec) {
+        item.restrictions
+            .push("This implicit requires three sockets. Verify all sockets and inserts.".into());
+    }
     if item.sockets.len() > socket_limit(&item) {
         item.restrictions
             .push("Extra sockets require a verified exceptional base or special state.".into());
@@ -463,6 +521,7 @@ fn ggg(v: &Value) -> Result<Item> {
     if v.get("enchantMods").is_some() {
         item.enchants = descriptors(v, "enchantMods")?;
     }
+    item.sockets.clear(); // Replace assumed empty sockets with the exported state.
     if let Some(slots) = v.get("sockets") {
         for slot in slots.as_array().context("Invalid socket list")? {
             ensure!(
@@ -599,6 +658,7 @@ pub fn item_from_copy(raw: &str) -> Result<Item> {
         .collect();
     let count = copy.sockets.count.context("Unresolved socket count")? as usize;
     ensure!(count <= 6, "Invalid socket count");
+    item.sockets.clear();
     for line in &copy.sockets.headers {
         if !line.starts_with("Sockets:")
             && let Some((_, name)) = line.split_once(": ")

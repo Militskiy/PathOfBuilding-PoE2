@@ -178,13 +178,40 @@ impl Journal {
             );
         }
         let mut item = origin.clone();
-        let mut state = self.state.clone();
+        let mut state = self.review_state(origin, &report.request, &report.proof)?;
+        ensure!(
+            state == report.progress.state,
+            "The pending recovery selection changed. Recheck the item."
+        );
         let mut request = report.request.clone();
         let mut result = step.title.clone();
         match &step.op {
             Operation::Forced { material, method } => {
                 let rule = recipe::legal(origin, &request.goals, material)?;
-                item = rule.outcome(origin)?;
+                if *method == Method::Upgrade {
+                    let line = new_line(origin, incoming.as_ref(), input)?;
+                    ensure!(
+                        !line.fractured && !line.marked,
+                        "The added modifier has an unverified state."
+                    );
+                    let roll =
+                        recipe::upgrade_roll(material).context("Unsupported upgrade currency")?;
+                    let allowed = roll.pool(origin)?;
+                    ensure!(
+                        allowed.iter().any(|m| **m == line.modifier)
+                            && report.proof.selected.as_ref().is_some_and(|p| p
+                                .proof
+                                .root
+                                .outcomes
+                                .contains_key(&line.modifier.label())),
+                        "This modifier was not covered by the upgrade proof."
+                    );
+                    item = roll.prepared(origin)?;
+                    result = line.effect();
+                    item.insert(line)?;
+                } else {
+                    item = rule.outcome(origin)?;
+                }
                 if *method == Method::Promote {
                     let mut line = new_line(origin, incoming.as_ref(), input)?;
                     let expected = item.affixes.last_mut().unwrap();
@@ -233,6 +260,10 @@ impl Journal {
                     line.modifier.label(),
                     line.effect().replace('\n', " & ")
                 );
+                if let Some(id) = &r.remove {
+                    let removed = library().modifier(&origin.base, id)?;
+                    result = format!("Removed {} · {result}", removed.label());
+                }
             }
             Operation::Restart => {
                 ensure!(

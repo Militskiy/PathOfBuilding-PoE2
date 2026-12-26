@@ -15,7 +15,7 @@ pub use stats::{Distribution, MaterialUse, Results};
 pub const TRIALS: usize = 10_000;
 pub const POLICY: &str = concat!(
     "Use the selected grade throughout, the chosen side on the first action and automatic sides thereafter. ",
-    "Use the ordinary Exalted modifier pool for the last slot. Pause before a Lock, combined removal or unknown selection. ",
+    "Use the selected Exalted Orb grade for the last slot. Pause before a Lock, combined removal or unknown selection. ",
     "Count replacements separately. Spending includes every path through its stop."
 );
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +68,7 @@ impl Reason {
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Rehearsal {
     pub settings: Settings,
+    pub evidence: super::WeightEvidence,
     pub policy: &'static str,
     pub states: usize,
     pub primary: Results,
@@ -142,6 +143,13 @@ pub(super) fn rehearse(
         "Resolve input conflicts or follow the proven route first."
     );
     ensure!(
+        req.strategy
+            .replace
+            .as_ref()
+            .is_none_or(|id| state.miss.as_ref() == Some(id)),
+        "Resolve the selection of an existing modifier first."
+    );
+    ensure!(
         matches!(state.phase, Phase::Work | Phase::OpeningMiss) && !item.marked(),
         "Finish the pending reveal or preview before rehearsing."
     );
@@ -180,7 +188,7 @@ pub(super) fn rehearse(
         .context("No complete weight profile. Rehearsal would require invented probabilities.")?;
     let mut graph = Graph::new(item, req, proof, &settings, state, model)?;
     let primary = run(&mut graph, settings, book, false, cancel)?;
-    let alternate = if settings.both && model.info().alternative.is_some() {
+    let alternate = if settings.both && model.has_alternate() {
         Some(run(&mut graph, settings, book, true, cancel)?)
     } else {
         None
@@ -188,6 +196,7 @@ pub(super) fn rehearse(
     Ok(Rehearsal {
         settings,
         policy: POLICY,
+        evidence: model.info(),
         states: graph.expanded(),
         primary,
         alternate,

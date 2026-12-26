@@ -1,0 +1,117 @@
+{
+  "project": "https://github.com/S-Borkowski/ExilePact2",
+  "commit": "4b288edff92b11f6c2934fe3356b05451aca98a3",
+  "path": "apps/crafting-helper/data",
+  "date": "2026-12-24",
+  "catalog": "135dccec6cba4db52d501aba43ac0e7e0d26331af116be1aec4c7ab452684463",
+  "files": {
+    "amulets": {
+      "blob": "688fa095baf166f61154d9e5311fdfc8ea3e13a1",
+      "sha256": "9291f80a9239b24fbc5c0f494052edcaa57c4d66e88027ecda1d76ce4113c620"
+    },
+    "belts": {
+      "blob": "5b91318fc3efaf9c1fc183099ccde6e1149aa30a",
+      "sha256": "90efa0f1ee9c2d84ef841987fb970ddc14e9c71b40dd4beb1d6bea82f3ec1213"
+    },
+    "body-armours": {
+      "blob": "2195b59478f0e387bf2b5f594da98f17f0d696a9",
+      "sha256": "aeae45bed347201c5cf2e9fc342ac79de665b1ca502ded1928063279fbd59e96"
+    },
+    "boots": {
+      "blob": "d6ffdcf5433c43d21d505b1c191ade9cb63decf5",
+      "sha256": "25265ff215116e5faf28ab1374d602a613fe6d7e24c39e42e111ac5d5087e123"
+    },
+    "bows": {
+      "blob": "d14e2fac9b7a07b1b1f0ca84abbe3cadb3afd0af",
+      "sha256": "26bf3074a9c901f57d4954581869cde98b5ce3309f143b95a80f05f92bbb0737"
+    },
+    "bucklers": {
+      "blob": "c98b306d65d43a4378de6fe925de209e71886e96",
+      "sha256": "0330ad415264aee82842919f25a53df721fe8c84badf75b010c8f15000208a3b"
+    },
+    "crest-shields": {
+      "blob": "90f80219afdaf14d1198ade7ca2f332437bed328",
+      "sha256": "c7b655981696968049f7358c01ca44e1c99f6fbfca6e4c323dd1fb93cfea4e4c"
+    },
+    "crossbows": {
+      "blob": "bbbc4dfb97a41fb6ef938ce9de1896d4009b24f3",
+      "sha256": "bb8f1a77e225d6c38028be617bda08c2b24c813ce59d94caa3aaebfde46bf9f9"
+    },
+    "daggers": {
+      "blob": "fcbfb5e4e2bbe52d649005f085a150ddf510f36d",
+      "sha256": "64e2573a9810ce3f019a763750c429af9115cd37979b725e220321e354a38fdf"
+    },
+    "foci": {
+      "blob": "30afe9a29b49596a0d92e0956fe99cdbb5770fac",
+      "sha256": "173cc1398f6ab7bf02debbce5acd98bac1f31c4c3c99bf957931718b37e1f752"
+    },
+    "gloves": {
+      "blob": "f707b3e17580c29841e39e1c0044202f3667d97e",
+      "sha256": "5b30acc61e30a471a54e5caf34295d6ede760647c64af82b300aeb1de64ba55d"
+    },
+    "helmets": {
+      "blob": "9f1c8d1f6e58817e15648a51c5c79b9b2a8a680c",
+      "sha256": "16c018fd642cb96fb076ce22c6b6e343842863b464b8c2c0f9b3577575a69fec"
+    },
+    "one-hand-maces": {
+      "blob": "ac1c0a8c294b0291b85823d7a351d9de173d4d93",
+      "sha256": "d34758613f0cc33bd90e9786ef85c5c10da37a3e8064ff71409a3d8dcbc94eeb"
+    },
+    "one-hand-swords": {
+      "blob": "1e7a82fcc44c6b57e38506a83c8332ea6394ba41",
+      "sha256": "fe8278714e5cc8e8075d95c4476db8a9816c58b11f12e70cad70ff741488ce48"
+    },
+    "quarterstaves": {
+      "blob": "0dcec901fc2b9bb09dfb0da1a6c56f96fce9cf30",
+      "sha256": "3e7f868d61b01568ecdfd349599272375e201a9bdee8b7ef09f5c46285ab3323"
+    },
+    "quivers": {
+      "blob": "252e5623911df25a053f530d39b85f7fd09c6b11",
+      "sha256": "55403c5f911d04eca4bcc9eea982b8f141f474252118416f1885b3b5a3c78dd0"
+    },
+    "rings": {
+      "blob": "21c8a8217d6093826b13a6da09d082f7ee16d295",
+      "sha256": "e7854a08f4657a729b59c5b7b757565a0c95215e661c64642f6aebce9922bbc2"
+    },
+    "sceptres": {
+      "blob": "b960fdb0505d20d2053bbba58cd7604389d7c338",
+      "sha256": "100df13f3a6be5fca4b801a21de5519b84674544f3c06db68c439a79246cdbf1"
+    },
+    "spears": {
+      "blob": "7bf5e2c41cc587304f661f54e46b852c3ba01295",
+      "sha256": "9c776bff1c92b616b4bc9ef35f99b54193532d2d3786ddb9183a22a0432dddbd"
+    },
+    "staves": {
+      "blob": "1a4bdb02aadec47b79b586ff8fb7dbc75a1156e2",
+      "sha256": "23cca0be35d8bda560b3887b49dd892897da4ad25b5be2d54e13ffc5bcd7de0f"
+    },
+    "talismans": {
+      "blob": "01150092bcacf603d0e9bac2408bc3d387a59def",
+      "sha256": "763e3a5191d87cf3c9cf7c513bb84c9531ee0e49ab1772debd082ea645ce86de"
+    },
+    "targes": {
+      "blob": "91ea5fe0f06c1371ca62227ea77305178e2f2381",
+      "sha256": "1e32ac3c9bf3c8a35483ef4eb7702a435d2a3412671144b714cf9d7761e82098"
+    },
+    "tower-shields": {
+      "blob": "bb79dcf3992c480d0658016c5714aefff3df787e",
+      "sha256": "6fd904fe8989538df8b767c006d4f90a2ebb918ef0ca3d87be436e0e3c72d471"
+    },
+    "two-hand-maces": {
+      "blob": "c8bc9fc2be8475391efe590b591b5c4aa11d9232",
+      "sha256": "735b47290d2e5b3faa46c11f58eeb60b691aec16ee7764562037816d65bcdb94"
+    },
+    "two-hand-swords": {
+      "blob": "4f87c578281a436ed3c872b55cd3be32ed9fc78f",
+      "sha256": "25a2e2d446c3bb5c77c04cae77f741a177884b68cd6dbb0a7d6689a9814a4e24"
+    },
+    "wands": {
+      "blob": "7e9c0c491ec9bb7a3c60e7687cf14885ef359e9d",
+      "sha256": "607913b9d324fc7a532d6ef73e65c18d7a829d60ff15947a7926ba976852648c"
+    },
+    "weight-overrides": {
+      "blob": "5451802e9ef8b02775a42e5c471bcd03443c7b7f",
+      "sha256": "2c32742f475afef105460556e0c7927b59625a494d80dc9e3c9931d0c025ab3a"
+    }
+  }
+}

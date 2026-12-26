@@ -1,6 +1,6 @@
 # First release of the redesigned PoB2 interface
 
-The fork opens on Quick Loot. Expose the local assistant's seven pages and their controls in the Rust interface. Keep account linking, character selection, sync and updates inside the relevant pages or dialogs. Preserve PoB2's tree editor, gem planner, items editor, full Calcs view, configuration and trading code for future interface work.
+The fork opens on Quick Loot. Expose the local assistant's eight pages and their controls in the Rust interface. Keep account linking, character selection, sync and updates inside the relevant pages or dialogs. Preserve PoB2's tree editor, gem planner, items editor, full Calcs view, configuration and trading code for future interface work.
 
 ## Shared UI
 
@@ -47,6 +47,10 @@ List all supported currencies and materials, including those without quotes. Sho
 Offer manual refresh and local coverage by category, provider, league, failure and time. After a successful refresh, the first eligible recorded check on a new local day may start one background refresh. Return the existing table first. Deduplicate concurrent attempts. Keep startup previews, private, read-only, offline and no-price runs free from implicit refreshes. Allow an explicit retry. No service or scheduled task.
 
 Show the last successful local timestamp in the sidebar and highlight age over 24 hours. Preserve previous values and timestamps on failure. Mark partial coverage. Distinguish offer freshness from cache age. Retain the reference's separate reviewed sample rules at 15 minutes and 24 hours. Keep historical observations, provider estimates and confirmed purchases separate.
+
+## 8. Crafting
+
+Open **Crafting** from the workspace or use **Alt+8**. Bring in one Normal, Magic or Rare item as JSON, choose an example or select **Plan craft** in Quick Loot, Loot History, Upgrade Check or Crafting Bases. Show recognized groups, tiers and uncertainties before any recommendation. Review deterministic plans first, allow explicit opt-in for conditional actions, compare one Exalted Orb by grade and Omen, track actual outcomes and rehearse 10,000 paths. Keep simulated trials separate from the spending record. Use local league exchange data. An optional saved-character comparison works on a disposable copy. See the [Crafting guide](CRAFTING.md) for proof boundaries, examples and supported mechanics.
 
 ## Behavior to preserve without extra pages
 

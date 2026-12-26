@@ -169,13 +169,13 @@ fn separate_price_scenarios_and_refuse_unknown_weights_and_unconfirmed_risk() ->
     let v = results(&sword, &req)?;
     assert_eq!(v.primary.reasons[&Reason::Quote], TRIALS);
     assert!(v.primary.resources.is_empty());
-    let boots = normal("Rough Greaves", 82)?;
+    let unusual = normal("Golden Shield", 82)?;
     req.goals = Goals {
         targets: vec![Goal::tier("life", 1)],
         ..Default::default()
     };
     assert!(
-        check(&boots, &req)?
+        check(&unusual, &req)?
             .rehearsal_issue
             .unwrap()
             .contains("weight profile")

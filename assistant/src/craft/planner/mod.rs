@@ -29,7 +29,8 @@ pub use costs::*;
 pub use goals::*;
 pub use input::{example, guard_json, item_from_copy, normal, read_item, socket_limit};
 pub use library::{
-    Base, ESSENCE_REVISION, Library, Modifier, REVISION, RULES, SWORD, alias, library,
+    Base, CATALOG_REVISION, ESSENCE_REVISION, Hidden, Library, Modifier, REVISION, RULES, SWORD,
+    alias, library,
 };
 pub use model::*;
 pub use progress::*;

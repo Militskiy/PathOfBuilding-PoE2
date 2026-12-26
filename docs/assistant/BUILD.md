@@ -14,7 +14,32 @@ git diff --check
 docker compose run --rm busted-tests
 ```
 
-The Docker command requires a running daemon. See [verification](VERIFICATION.md) for the corresponding embedded checks and [progress](PROGRESS.md) for actual results. Do not start another desktop or download player data to run tests.
+The Docker command requires a running daemon. For a local alternative, use [the upstream test instructions](../../CONTRIBUTING.md#running-tests), a disposable export of `.busted`, `src`, `runtime/lua` and `spec`, and empty user and temporary directories. Use the LuaJIT revision and test tool versions pinned in the fork's [Dockerfile](../../Dockerfile). The original helper starts with `#@`. A newer standalone interpreter can reject this first line before any test has run. The signed assistant host already strips the initial directive when compiling verified modules. Keep upstream files unchanged.
+
+Run the following at the exported root with the test-only interpreter and modules on the test process's paths. The Busted configuration loads the headless helper and uses the repository's normal tag exclusions.
+
+```powershell
+$env:CI = "true"
+busted --lua=luajit
+```
+
+On Windows the upstream graphics stubs return an empty script path. This makes the mocked sign-in tests attempt to write `/Settings.xml`. Keep the test process unprivileged. To direct those writes into the disposable export, put the following in `isolated.lua` beside its `.busted` file. This helper is for the test environment only.
+
+```lua
+dofile("HeadlessWrapper.lua")
+assert(main and main.userPath == "/", "Use a fresh disposable export")
+main.userPath = "./"
+```
+
+At fork revision `c14083d`, deleting the final item or skill set can leave an error prompt for later tests. Record the full result first. To check for cross-file effects, run each of those two files and the remaining tests in separate interpreter processes. Together these three commands run the default selection once. The helper path is relative to the configured test directory `src`.
+
+```powershell
+busted --lua=luajit --helper=../isolated.lua ../spec/System/TestItemsTab_spec.lua
+busted --lua=luajit --helper=../isolated.lua ../spec/System/TestSkillsTab_spec.lua
+busted --lua=luajit --helper=../isolated.lua --exclude-pattern=TestItemsTab_spec.lua --exclude-pattern=TestSkillsTab_spec.lua
+```
+
+See [verification](VERIFICATION.md) for the corresponding embedded checks and [progress](PROGRESS.md#upstream-lua-checks-on-windows) for actual results. Do not start another desktop or download player data to run tests.
 
 ## Reference measurements only
 
@@ -153,12 +178,14 @@ Generate a **fresh** set of measurements before rendering the complete desktop. 
 $env:POB2_TEST_PACK = (Resolve-Path "$bin/baseline.pack").Path
 $env:POB2_PREVIEW_DIR = Join-Path $env:TEMP ("poe2-preview-" + [guid]::NewGuid().ToString('N'))
 $env:POB2_PREVIEW_CATALOG = $data
+$env:POB2_CRAFT_PREVIEW = Join-Path $env:POB2_PREVIEW_DIR "crafting"
 cargo test --manifest-path $manifest --locked --offline --release --test calculator -- --nocapture
 if ($LASTEXITCODE) { throw 'Calculator validation failed' }
-cargo test --manifest-path $manifest --locked --offline --release --lib desktop::preview -- --nocapture
+cargo test --manifest-path $manifest --locked --offline --release --lib -- desktop::preview desktop::crafting --nocapture --test-threads=1
 if ($LASTEXITCODE) { throw 'Preview validation failed' }
 Get-ChildItem -LiteralPath $env:POB2_PREVIEW_DIR -Filter '*.png'
-Remove-Item Env:POB2_PREVIEW_DIR,Env:POB2_PREVIEW_CATALOG
+Get-ChildItem -LiteralPath $env:POB2_CRAFT_PREVIEW -Filter '*.png'
+Remove-Item Env:POB2_PREVIEW_DIR,Env:POB2_PREVIEW_CATALOG,Env:POB2_CRAFT_PREVIEW
 ```
 
 Without a preview directory, the regular test suite still exercises navigation, focus, typed searches, table ownership, clipboard requests to an offscreen output, small windows and page-specific controls. The opt-in run adds the full set of visuals. The packaged account test uses an independent synthetic account transport and the extracted program for its private worker. See [Windows delivery](DELIVERY.md#clean-install-and-upgrade-tests).

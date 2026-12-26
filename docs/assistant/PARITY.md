@@ -5,7 +5,7 @@ The reference evidence column names the inspected working source or synthetic te
 | Capability | Reference evidence | Implementation | Test | Status | Remaining gap |
 | --- | --- | --- | --- | --- | --- |
 | doctor, init | cli, store | src/storage | fresh home and doctor | Verified M2 | — |
-| desktop-info, seven pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | src/desktop | offscreen, AccessKit, late result, private desktop | Verified M4, M6 | manual screen reader review pending |
+| desktop-info, eight pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | src/desktop | offscreen, AccessKit, late result, private desktop | Verified M4, M6 | manual screen reader review pending |
 | engine | pob_engine, pob.lua, simulation, worker | src/engine, pack.rs | --engine-audit, repeated_real_comparisons | Verified M1, M6 | local development trust |
 | updates, engine check, install, verify, rollback and recovery | launcher, release and rollback tools | src/release, src/desktop/updates | signed application pair and calculator recovery | Verified local M6 | no production feed |
 | pob-release, pob-desktop | pob_release, pob_desktop, handoff.rs | updates | bad candidate | Superseded | one host and pack |
@@ -18,6 +18,7 @@ The reference evidence column names the inspected working source or synthetic te
 | loot-prices | loot_prices, valuation | src/price | spread, stale, overlap, standout, scopes | Verified M2, M4 | — |
 | gear-check, simulate | simulation, test_loadout | gear | calculator, characters | Verified M3 | unsupported modifiers flagged |
 | character-list, characters | roster, desktop | account and snapshots | cross-league and roster-only tests | Verified M3 | local summaries by default |
+| plan-craft | Crafting specification and three JSON fixtures | src/craft/planner, src/desktop/crafting, src/cli/crafting | proof replay, recovery walkthrough, cached pricing, weighted pools, seeded rehearsal, signed swaps and offscreen desktop | C1–C7 | reviewed rules and community estimates only, see below |
 | account-session, character-sync | account, account_session, test_character_import | account and snapshots | synthetic PKCE, Windows credential round trip, restart, numbered ascendancies, rune verification, weapon-only passives, swap attacks, read-only tree mismatch and signed calculator | Verified M3, M6, 0.1.1, 0.1.2 | separate opt-in live diagnostic, Squire data refused |
 | character-page | roster | snapshots/bookmark | console, migration | Verified M5 | local validated shortcut only |
 | Desktop response listener, log watcher, follow, sync-received | pob_handoff, pob_window, build_sync | account | no background login | Superseded | preserved local data |
@@ -59,11 +60,11 @@ The reference evidence column names the inspected working source or synthetic te
 | --- | --- | --- |
 | Equipment and targets | Native Crafting, Alt+8, plan-craft JSON and Markdown, four Plan craft entry points, exact or minimum values, item totals, Keep, Improve, May replace, reserved slots and rarity | Supplied Greatswords, Magic boots, rare equipment, ring, grouped hybrid, level thresholds, invalid flags, late responses, catalog and catalog-free profiles |
 
-Guaranteed planning uses a five-step bounded search, branch replay, visible roll conditions and the league exchange book. Pricing and reachability are separate. The boots and Iron Ring examples, patch invalidation, counterexamples and stock limits are covered. See [verified scope](CRAFTING.md#guaranteed-plans-and-materials).
+Guaranteed planning uses a five-step bounded search, branch replay, visible roll conditions and the league exchange book. Pricing and reachability are separate. The boots and Iron Ring examples, one-step rarity upgrades with complete tier replay, patch invalidation, counterexamples and stock limits are covered. See [verified scope](CRAFTING.md#guaranteed-plans-and-materials).
 
-Interactive recovery is opt-in. The native Progress view uses confirmed local inputs, stop conditions, observable outcomes and undo. The CLI exposes the next operation with `plan-craft --risk`. Rehearsals have no journal entry point. The signed engine and primary account database are uninvolved in these transitions.
+Interactive recovery is opt-in. The native Progress view uses confirmed local inputs, stop conditions, observable outcomes and undo. Each removal of an unlocked starting affix requires a separate selection. The final-slot check tests both the open side and the missing tier. The CLI exposes the next operation with `plan-craft --risk`. Rehearsals have no journal entry point. Neither the signed engine nor the account database participates in these transitions.
 
-One Exalt exposes primary, alternative and even-side-first estimates where available. Six complete profiles cover 206 catalog bases. Other ordinary pools retain eligibility and price evidence. Reveal, preview and numeric value distributions remain unverified. See [model notes](CRAFTING.md#check-one-exalted-orb).
+One Exalt exposes primary, alternative and even-side-first estimates where available. The 47 profiles match 1,663 catalog bases. Base restrictions leave 1,622 usable for modeled weights across 26 classes. Patch checks cover each tier, level, effect, side, group and denominator. Hidden game weights remain uncertain. Other ordinary pools retain eligibility and price evidence. Reveal, preview and numeric value distributions remain unverified. See [model notes](CRAFTING.md#check-one-exalted-orb).
 
 Crafting costs and rehearsal are local per league. The sampler uses the progress policy, a fixed seed and 10,000 paths per model. The six-slot comparison uses Exalted Orbs. Unknown reveal distributions and unsafe removals stop forecasts. The historical scenario and replacement price are explicit choices. Only a separate player observation can charge the ledger. See [rehearsal settings and checks](CRAFTING.md#rehearse-a-route).
 

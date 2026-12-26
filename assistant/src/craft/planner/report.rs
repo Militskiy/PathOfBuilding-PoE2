@@ -41,11 +41,13 @@ pub struct Report {
     pub league: String,
     pub fingerprint: String,
     pub rules: &'static str,
+    pub catalog_sha256: &'static str,
     pub pob_revision: &'static str,
     pub item: Item,
     pub request: Request,
     pub protected: Vec<Line>,
     pub eligibility: Vec<Eligibility>,
+    pub conditions: Vec<super::Condition>,
     pub conflicts: Vec<String>,
     pub warnings: Vec<String>,
     pub finished: bool,
@@ -88,6 +90,9 @@ impl Report {
             item.rarity.label(),
             item.quality
         );
+        for intrinsic in &item.spec.hidden {
+            let _ = writeln!(out, "- {}", intrinsic.label());
+        }
         for effect in &item.implicits {
             let _ = writeln!(out, "- Implicit · {}", literal(effect));
         }
@@ -101,15 +106,35 @@ impl Report {
             let m = &l.modifier;
             let _ = writeln!(
                 out,
-                "- {} · {} · {:?} · {} · {}",
-                m.label(),
-                m.id,
-                self.request.goals.intent(l),
+                "- {} · T{} {} · {} · {:?}{} · {} · {}",
+                m.side.label(),
+                m.tier,
+                m.name,
                 l.effect().replace('\n', " & "),
+                self.request.goals.intent(l),
+                if l.fractured {
+                    " · Fractured"
+                } else if l.marked {
+                    " · Desecrated"
+                } else {
+                    ""
+                },
+                m.id,
                 m.groups.join(" / ")
             );
         }
         out.push_str("\n## Targets\n\n");
+        if self.conditions.is_empty() && self.eligibility.is_empty() {
+            out.push_str("No targets selected.\n");
+        }
+        for c in &self.conditions {
+            let _ = writeln!(
+                out,
+                "- {} · Required · {}",
+                if c.met { "Met" } else { "Open" },
+                c.name
+            );
+        }
         for e in &self.eligibility {
             let _ = writeln!(
                 out,
@@ -141,6 +166,7 @@ impl Report {
             "\nRules {} · PoB2 {} · item {}",
             self.rules, self.pob_revision, self.fingerprint
         );
+        let _ = writeln!(out, "Catalog SHA-256 · {}", self.catalog_sha256);
         out
     }
 }
@@ -224,7 +250,7 @@ pub fn analyze_in(
             item,
             &effective,
             &proof,
-            &journal.state,
+            &progress.state,
             &book,
             settings,
             cancel,
@@ -246,10 +272,12 @@ pub fn analyze_in(
         item: item.clone(),
         fingerprint,
         rules: RULES,
+        catalog_sha256: super::CATALOG_REVISION,
         pob_revision: REVISION,
         request: request.clone(),
         protected,
         eligibility,
+        conditions: goals.conditions(item),
         conflicts,
         warnings,
         finished,
@@ -421,7 +449,17 @@ impl Report {
                 v.level
             );
             if let Some(e) = &v.evidence {
-                let _ = writeln!(out, "\n{} [Primary]({})", e.note(), e.source);
+                let _ = writeln!(
+                    out,
+                    "\n{} {}. [Class table]({}) [Game data page]({})",
+                    e.note(),
+                    e.detail(),
+                    e.source,
+                    e.page
+                );
+                if let Some(url) = e.overrides_url {
+                    let _ = writeln!(out, "[Community replacements and patch changes]({url})");
+                }
                 if let Some(alt) = e.alternative {
                     let _ = writeln!(out, "[Alternative]({alt})");
                 }
@@ -485,6 +523,7 @@ impl Report {
             self.progress.remaining.shown_cap(),
             v.policy
         );
+        let _ = writeln!(out, "\n{}\n", v.evidence.note());
         if let Some(q) = self.quotes.get(super::DIVINE) {
             let _ = writeln!(out, "1 div = {} ex · {}", q.ex, q.label());
         }

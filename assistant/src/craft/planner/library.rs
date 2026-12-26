@@ -6,10 +6,56 @@ use flate2::read::ZlibDecoder;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, io::Read, path::Path, sync::LazyLock};
 
-pub const RULES: &str = "1.0.1.2.2/2";
+pub const RULES: &str = "1.0.1.2.2/7";
+pub const CATALOG_REVISION: &str =
+    "135dccec6cba4db52d501aba43ac0e7e0d26331af116be1aec4c7ab452684463";
+const BYTES: &[u8] = include_bytes!("../../../data/crafting/catalog.zlib");
+static MATCHES: LazyLock<bool> = LazyLock::new(|| {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(BYTES)) == CATALOG_REVISION
+});
 pub const ESSENCE_REVISION: &str =
     "2b7042ffe24cf53f35033355e50ffedd336389f0efa4f37861d85c3517402412";
 pub const REVISION: &str = "c14083d742bdd069946ae201381389bbcf9848dd";
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Hidden {
+    pub id: String,
+    pub stats: serde_json::Value,
+    pub grants: serde_json::Value,
+}
+impl Hidden {
+    pub fn display_only(&self) -> bool {
+        matches!(
+            self.id.as_str(),
+            "ShieldImplicitDisplayRaiseShield1"
+                | "BucklerImplicitDisplayParry1"
+                | "SpearImplicitDisplaySpearThrow1"
+                | "SwordImplicitDisplayOffHandParry1"
+        ) && self.stats.as_array().is_some_and(Vec::is_empty)
+            && self.grants.as_array().is_some_and(Vec::is_empty)
+    }
+    pub fn label(&self) -> String {
+        if self.display_only() {
+            return format!("Base ability · {} · no numeric modifier", self.id);
+        }
+        let stats = self
+            .stats
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|s| {
+                format!(
+                    "{} · {}–{}",
+                    s["id"].as_str().unwrap_or("unknown"),
+                    s["min"],
+                    s["max"]
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("Hidden base effect · {} · {stats}", self.id)
+    }
+}
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Base {
     pub id: String,
@@ -17,6 +63,8 @@ pub struct Base {
     pub drop_level: u32,
     pub tags: Vec<String>,
     pub implicits: Vec<String>,
+    pub implicit_ids: Vec<String>,
+    pub hidden: Vec<Hidden>,
     pub properties: serde_json::Value,
     pub requirements: serde_json::Value,
     pub pool: u32,
@@ -67,9 +115,8 @@ pub struct Library {
 
 pub fn library() -> &'static Library {
     static DATA: LazyLock<Library> = LazyLock::new(|| {
-        let bytes = include_bytes!("../../../data/crafting/catalog.zlib");
         let mut data = Vec::new();
-        ZlibDecoder::new(bytes.as_slice())
+        ZlibDecoder::new(BYTES)
             .read_to_end(&mut data)
             .expect("embedded crafting index");
         serde_json::from_slice(&data).expect("compiled crafting catalog")
@@ -108,11 +155,17 @@ impl Library {
         );
         Ok(hit)
     }
-    pub fn check_catalog(&self, home: &Path) -> Result<()> {
+    pub(super) fn check_revision(&self) -> Result<()> {
         ensure!(
-            RULES.split('/').next() == Some(&self.version) && self.essence_sha == ESSENCE_REVISION,
-            "Rule version mismatch"
+            *MATCHES
+                && RULES.split('/').next() == Some(&self.version)
+                && self.essence_sha == ESSENCE_REVISION,
+            "Crafting catalog changed. Review the data and revalidate the rules before spending."
         );
+        Ok(())
+    }
+    pub fn check_catalog(&self, home: &Path) -> Result<()> {
+        self.check_revision()?;
         if let Some(db) = catalog::open(home)? {
             let record = catalog::by_id(&db, "source", "repoe")?
                 .context("Unknown local catalog revision")?;

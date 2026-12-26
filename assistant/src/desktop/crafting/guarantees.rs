@@ -61,7 +61,9 @@ fn steps(ui: &mut Ui, path: &Leaf) {
             });
             caption(ui, &rule.requires);
             ui.label(&rule.effect);
-            if s.rule.method == p::Method::Promote && !path.observed[i].starts_with("All rolls") {
+            if matches!(s.rule.method, p::Method::Promote | p::Method::Upgrade)
+                && !path.observed[i].starts_with("All rolls")
+            {
                 ui.colored_label(TEAL, format!("If you see {}", path.observed[i]));
             }
             ui.label(&rule.check);
@@ -130,6 +132,12 @@ impl Form {
                     ),
                 );
             });
+            for c in &r.conditions {
+                ui.colored_label(
+                    if c.met { TEAL } else { TEXT },
+                    format!("{} · {}", if c.met { "Met" } else { "Open" }, c.name),
+                );
+            }
             ui.label(proof.note());
             if r.starting_value.ex.is_some() {
                 caption(
@@ -154,14 +162,24 @@ impl Form {
             }
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .add(primary(if proof.selected.is_some() {
+                    .add(primary(if r.finished {
+                        "Review completed item"
+                    } else if proof.selected.is_some() {
                         "Record progress"
+                    } else if !r.conflicts.is_empty() || !r.warnings.is_empty() {
+                        "Review requirements"
                     } else {
                         "Review risky route"
                     }))
                     .clicked()
                 {
-                    self.tab = Tab::Track;
+                    self.tab = if (!r.conflicts.is_empty() || !r.warnings.is_empty())
+                        && self.journal.is_empty()
+                    {
+                        Tab::Targets
+                    } else {
+                        Tab::Track
+                    };
                 }
                 if ui.button("Edit targets").clicked() {
                     self.tab = Tab::Targets

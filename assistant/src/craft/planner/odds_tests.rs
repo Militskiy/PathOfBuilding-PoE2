@@ -147,10 +147,13 @@ fn exclusions_edits_closed_sides_and_grade_exceptions() -> Result<()> {
 #[test]
 fn weights_require_a_complete_patch_profile_and_verify_every_entry() -> Result<()> {
     let mut count = 0;
+    let mut classes = std::collections::BTreeSet::new();
     for name in library().bases.keys() {
         let mut item = normal(name, 82)?;
         if let Some(model) = weights::Model::for_item(&item) {
             count += 1;
+            item.check_ready()?;
+            classes.insert(item.spec.class.clone());
             assert_eq!(item.pool().len(), model.info().tiers);
             assert!(
                 item.pool()
@@ -158,7 +161,7 @@ fn weights_require_a_complete_patch_profile_and_verify_every_entry() -> Result<(
                     .all(|m| model.weight(m, false) > 0 && model.weight(m, true) > 0)
             );
         }
-        if name == "Aged Tower Shield" || name == "Rough Greaves" {
+        if name == "Aged Tower Shield" || name == "Golden Shield" {
             item.rarity = Rarity::Rare;
             let report = check(
                 &item,
@@ -171,7 +174,7 @@ fn weights_require_a_complete_patch_profile_and_verify_every_entry() -> Result<(
             let comparison = report.odds.exalt.unwrap();
             for row in comparison.rows {
                 assert!(!row.entries.is_empty());
-                if name == "Rough Greaves" {
+                if name == "Golden Shield" {
                     assert!(row.mass.is_none() && row.primary.is_none());
                 } else {
                     assert!(row.primary.unwrap().tier > 0.);
@@ -179,6 +182,143 @@ fn weights_require_a_complete_patch_profile_and_verify_every_entry() -> Result<(
             }
         }
     }
-    assert_eq!(count, 206);
+    assert_eq!((count, classes.len()), (1622, 26));
+    Ok(())
+}
+
+/// Independent enumeration of the dated source tables at item level 82.
+/// Include the special lower-level family fallback when applying each floor.
+#[test]
+fn multiple_armour_and_jewellery_pools_are_complete_and_sourced() -> Result<()> {
+    for (name, totals, family) in [
+        ("Rough Greaves", [113550, 62050, 36450], [9000, 4000, 2000]),
+        ("Iron Ring", [166200, 81700, 56250], [8000, 3000, 1000]),
+    ] {
+        let mut item = normal(name, 82)?;
+        item.rarity = Rarity::Rare;
+        let view = check(
+            &item,
+            ExaltInput {
+                family: Some("life".into()),
+                tier: Some(1),
+                ..Default::default()
+            },
+        )?
+        .odds
+        .exalt
+        .unwrap();
+        for (i, row) in view.rows.iter().enumerate() {
+            let mass = row.mass.as_ref().unwrap();
+            assert_eq!(
+                (mass.pool, mass.family, mass.tier),
+                (totals[i], family[i], 1000)
+            );
+            assert!(
+                row.entries
+                    .iter()
+                    .all(|v| v.provenance.is_some() && v.weight.unwrap() > 1)
+            );
+            assert!(row.alternate.is_none());
+        }
+        let info = view.evidence.unwrap();
+        if name == "Rough Greaves" {
+            assert_eq!((info.overrides, info.patch_adjustments), (0, 0));
+            assert!(info.overrides_url.is_none());
+        } else {
+            assert_eq!((info.overrides, info.patch_adjustments), (5, 31));
+            assert!(info.overrides_url.is_some());
+        }
+    }
+    for name in [
+        "Trarthan Cannon",
+        "Golden Greaves",
+        "[DNT-UNUSED] Venerable Defender",
+    ] {
+        let item = normal(name, 82)?;
+        assert!(weights::Model::for_item(&item).is_none());
+        if name.starts_with("[DNT") {
+            assert!(item.check_ready().is_err())
+        }
+    }
+    Ok(())
+}
+
+/// Fixed modifier-count implicits apply to the rarity's own base limits. Do
+/// not infer natural tiers or denominators from the usual three-and-three split.
+#[test]
+fn capacity_changes_follow_the_base_in_import_and_rolls() -> Result<()> {
+    use Side::{Prefix, Suffix};
+    for (name, magic, rare) in [
+        ("Dusk Ring", [2, 0], [4, 2]),
+        ("Gloam Amulet", [0, 2], [2, 4]),
+        ("Penumbra Ring", [3, 0], [5, 1]),
+        ("Tenebrous Ring", [0, 3], [1, 5]),
+        ("Twisted Amulet", [0, 1], [2, 3]),
+        ("Distorted Amulet", [1, 0], [3, 2]),
+    ] {
+        let mut item = normal(name, 82)?;
+        assert!(item.full());
+        assert_eq!(
+            [Prefix, Suffix].map(|s| item.capacity_at(Rarity::Magic, s)),
+            magic
+        );
+        assert_eq!(
+            [Prefix, Suffix].map(|s| item.capacity_at(Rarity::Rare, s)),
+            rare
+        );
+        let side = if magic[0] > 0 { Prefix } else { Suffix };
+        let other = if side == Prefix { Suffix } else { Prefix };
+        let transmute = Roll::new(Orb::Transmutation, Grade::Ordinary);
+        let pool = transmute.pool(&item)?;
+        assert!(pool.iter().all(|m| m.side == side));
+        item.rarity = Rarity::Magic;
+        item.insert(Line::new(pool[0], None)?)?;
+        let augment = Roll::new(Orb::Augmentation, Grade::Ordinary);
+        while !item.full() {
+            let pool = augment.pool(&item)?;
+            assert!(pool.iter().all(|m| m.side == side));
+            item.insert(Line::new(pool[0], None)?)?;
+        }
+        assert!(augment.pool(&item).is_err());
+        assert!(
+            Roll::new(Orb::Regal, Grade::Ordinary)
+                .pool(&item)?
+                .iter()
+                .any(|m| m.side == other)
+        );
+        item.rarity = Rarity::Rare;
+        let mut orb = Roll::new(Orb::Exalted, Grade::Ordinary);
+        while item.open(side) > 0 {
+            let m = orb
+                .pool(&item)?
+                .into_iter()
+                .find(|m| m.side == side)
+                .unwrap();
+            item.insert(Line::new(m, None)?)?;
+        }
+        let copy = read_item(&item.as_json()?)?;
+        assert_eq!(copy.count(side), item.count(side));
+        assert!(orb.pool(&copy)?.iter().all(|m| m.side == other));
+        orb.side = Some(side);
+        assert!(orb.pool(&copy).is_err());
+        let mut reserved = Goals::default();
+        match side {
+            Prefix => reserved.free_prefixes = 1,
+            Suffix => reserved.free_suffixes = 1,
+        }
+        assert!(!reserved.conflicts(&copy).is_empty());
+    }
+    for name in [
+        "Lament Amulet",
+        "Absent Amulet",
+        "Portent Amulet",
+        "Grasping Mail",
+        "Runefather's Grasping Mail",
+    ] {
+        let item = normal(name, 82)?;
+        assert!(item.check_ready().is_err() && weights::Model::for_item(&item).is_none());
+        let r = check(&item, ExaltInput::default())?;
+        assert!(r.proof.selected.is_none() && r.progress.next.is_none() && !r.warnings.is_empty());
+    }
     Ok(())
 }

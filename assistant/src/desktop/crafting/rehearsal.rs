@@ -106,11 +106,18 @@ impl Form {
             }
             ui.checkbox(&mut strategy.risk, "Explore risky crafting on this item");
             if !strategy.risk {
+                strategy.reset_once();
                 caption(
                     ui,
                     "The local simulation uses community estimates. Nothing is spent or recorded. Change targets and check the guaranteed plan first.",
                 );
                 return;
+            }
+            if let Some(id) = &strategy.replace {
+                ui.colored_label(
+                    AMBER,
+                    format!("Starting with a selected removal · {id}. Change it in Progress."),
+                );
             }
             tracker::grades(ui, &mut strategy.grade);
             ui.horizontal_wrapped(|ui| {
@@ -169,6 +176,7 @@ impl Form {
             ui.colored_label(AMBER, note);
         }
         let Some(v) = &r.rehearsal else { return };
+        caption(ui, v.evidence.note());
         let primary = if s.five {
             "Primary · five keepers"
         } else {

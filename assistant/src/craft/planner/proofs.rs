@@ -287,3 +287,88 @@ fn patch_mismatch_stops_certification_without_migrating_the_catalog() -> Result<
     assert!(!storage::database(home.path()).exists());
     Ok(())
 }
+
+#[test]
+fn single_rarity_upgrade_covers_every_outcome_and_protects_reserved_space() -> Result<()> {
+    let normal = normal("Rough Greaves", 82)?;
+    let dir = tempfile::tempdir()?;
+    let cancel = Cancel::default();
+    let mut req = Request {
+        goals: Goals {
+            final_rarity: Some(Rarity::Magic),
+            ..Default::default()
+        },
+        resources: Resources {
+            league: Some(LEAGUE.into()),
+            quotes: [
+                ("Orb of Transmutation".to_owned(), 0.05),
+                ("Regal Orb".to_owned(), 0.1),
+            ]
+            .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let book = Book::read(dir.path(), LEAGUE, &req.resources, 0, &cancel)?;
+    let r = run(&normal, &req)?;
+    let plan = r.proof.selected.as_ref().unwrap();
+    assert_eq!(r.proof.status, Status::Guaranteed);
+    assert_eq!(plan.steps, 1);
+    assert_eq!(plan.worst.consumed.ex, Some(0.05));
+    assert_eq!(r.conditions.len(), 1);
+    assert!(
+        !r.conditions[0].met
+            && r.markdown()
+                .contains("Open · Required · Final rarity · Magic")
+    );
+    assert_eq!(plan.paths.len(), 129);
+    assert_eq!(plan.proof.root.outcomes.len(), 129);
+    let mut altered = plan.proof.clone();
+    altered.root.outcomes.pop_first();
+    assert!(replay(&normal, &req, &altered, &book, &cancel).is_err());
+    let step = r.progress.next.as_ref().unwrap();
+    assert_eq!(step.choices.len(), 129);
+    assert!(step.op.accepts_modifier());
+    let journal = Journal::default();
+    let o = Observation {
+        modifier: Some(step.choices[92].id.clone()),
+        confirmed: true,
+        ..Default::default()
+    };
+    let (observed, recorded) = advance(dir.path(), &r, &journal, &o, &cancel)?;
+    assert!(observed.finished && observed.progress.next.is_none());
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(observed.item.rarity, Rarity::Magic);
+    assert!(observed.conditions[0].met);
+    assert_eq!(observed.item.affixes[0].modifier, *step.choices[92]);
+    req.goals.free_prefixes = 1;
+    let rejected = run(&normal, &req)?;
+    assert_eq!(rejected.proof.status, Status::NoProof);
+    assert_eq!(rejected.conditions.len(), 2);
+    assert!(!rejected.conditions[1].met);
+    assert!(rejected.proof.selected.is_none());
+    req.goals.free_prefixes = 0;
+    req.goals.targets = vec![Goal::tier("life", 1)];
+    assert!(run(&normal, &req)?.proof.selected.is_none());
+
+    let boots = read_item(example("boots"))?;
+    req.goals = Goals {
+        final_rarity: Some(Rarity::Rare),
+        targets: vec![Goal::minimum("mana", 20.)],
+        ..Default::default()
+    };
+    let r = run(&boots, &req)?;
+    assert_eq!(r.proof.status, Status::Guaranteed);
+    let plan = r.proof.selected.unwrap();
+    assert_eq!(plan.proof.root.operation.as_deref(), Some("Regal Orb"));
+    let roll = Roll::new(Orb::Regal, Grade::Ordinary);
+    assert_eq!(plan.paths.len(), roll.pool(&boots)?.len());
+    assert!(plan.paths.iter().all(|l| {
+        l.finished_item.rarity == Rarity::Rare
+            && boots
+                .affixes
+                .iter()
+                .all(|line| l.finished_item.affixes.contains(line))
+    }));
+    Ok(())
+}

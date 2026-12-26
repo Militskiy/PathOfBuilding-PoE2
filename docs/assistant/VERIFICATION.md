@@ -43,6 +43,26 @@ Use isolated temporary homes, synthetic builds, a fake clock and deterministic n
 
 From the repository root, test the Rust workspace with `cargo fmt --manifest-path assistant/Cargo.toml --all --check`, `cargo check --manifest-path assistant/Cargo.toml --locked --all-targets` and `cargo test --manifest-path assistant/Cargo.toml --locked --workspace` after establishing the lockfile. Include focused regression cases. For shared Lua changes, follow the fork's test guidance from its root, including `docker compose run --rm busted-tests` when available. Run `git diff --check` and audit new untracked files too.
 
-Render all seven screens and account, sync, cache, error and recovery states offscreen with synthetic data. Review narrow windows, long names, high DPI, keyboard navigation, empty states and late replies. Verify a refresh does not steal focus or reset the selected league.
+Render all eight screens and account, sync, cache, error and recovery states offscreen with synthetic data. Review narrow windows, long names, high DPI, keyboard navigation, empty states and late replies. Verify a refresh does not steal focus or reset the selected league.
 
 Build a local Windows x64 release. Test a clean extracted package outside the checkout with no external PoB2, Python, Git, Lua installation, EE2, developer PATH or source tree. Exercise offline first launch, sample calculations, upgrade, recovery and restart. Inspect the distribution allowlist, notices, file hashes and logs. Exclude personal data, build caches, machine paths, credentials and development signing material. Report exactly what passed, what was skipped, what remains blocked and how to reproduce it.
+
+### 7 · Crafting
+
+Use [the planner guide](CRAFTING.md) for the item schema, choices and pinned source revisions. Work offline in a synthetic home. The following focused commands run from the assistant directory. Keep the signed pack and a current catalog home available for the integration checks.
+
+```powershell
+$env:POB2_TEST_PACK = (Resolve-Path "$bin/baseline.pack").Path
+$env:POB2_TEST_CATALOG_HOME = $data
+cargo test --locked --offline --lib -- craft::planner desktop::crafting --nocapture --test-threads=1
+cargo test --locked --offline --test calculator -- --nocapture
+cargo run --locked --offline --release --example craft_bench
+cargo run --locked --offline --release --example quick_bench -- "$bin/pob2-optimizer.exe"
+```
+
+- Import the three files in `fixtures/crafting`. The item level 73 Greatsword has five blocked tiers and keeps its 25% implicit. The level 82 version admits all six. Complete the scripted observations, including a failed opening and one charged replacement, then stay on the same sword. Verify no spend or mutation on an invalid observation, unknown rule, stale response, cancelled request or Undo.
+- Require the level 73 Magic boots to reach 80 and 90 Life at illustrative prices of 6 and 15 ex. Confirm the worst roll of 100 refutes 110. Reprice the proof without changing its outcomes. Remove a branch, change a keeper or substitute a new catalog and require failure. Check a ring, reserved slots and a variable-roll continuation. Cover every ordinary one-step rarity upgrade result.
+- Rebuild all estimates from tier IDs and the eligible denominator. Require 81 ordinary outcomes and 100 / 59,675 for T1 speed on the five-affix example. Check both models, side filters, a blocked tier, special slot counts, lower-level exceptions, unsupported bases, unknown rolls and missing quotes. Verify weights and [catalog changes](CRAFTING.md#patch-review-and-reproducing-the-tables) independently.
+- Count 10,000 paths per model including failures, pauses and budget exhaustion. Count the complete cost of each compound operation. Use explicit prices for replacements. Withhold an unknown finish cost and verify a run cannot add a receipt.
+- Check low and high roll swaps on a disposable saved build, including the socket-free delta. Run [offscreen checks](BUILD.md#render-and-review-the-desktop) at several sizes. Confirm the original shortcuts and page order, the new Crafting shortcut and navigation from the four source pages.
+- In the [clean-package tests](DELIVERY.md#clean-install-and-upgrade-tests), exercise the packaged solver, synthetic local comparison and seeded rehearsal. Check app and engine updates independently. Compare the database before and after the read-only commands and both rollbacks. Repeat the eight-drop Quick Loot benchmark against the prior build.

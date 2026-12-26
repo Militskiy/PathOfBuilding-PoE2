@@ -143,9 +143,10 @@ impl Roll {
         ensure!(
             match self.orb {
                 Orb::Transmutation => item.rarity == Rarity::Normal,
-                Orb::Augmentation => item.rarity == Rarity::Magic && item.affixes.len() == 1,
+                Orb::Augmentation =>
+                    item.rarity == Rarity::Magic && !item.affixes.is_empty() && !item.full(),
                 Orb::Regal => item.rarity == Rarity::Magic,
-                Orb::Exalted => item.rarity == Rarity::Rare && item.affixes.len() < 6,
+                Orb::Exalted => item.rarity == Rarity::Rare && !item.full(),
                 Orb::Chaos => item.rarity == Rarity::Rare && self.remove.is_some(),
             },
             "This currency cannot be applied in the current state."

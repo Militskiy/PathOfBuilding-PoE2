@@ -333,15 +333,22 @@ impl Assistant {
                     action = Some(Action::Cancel)
                 }
             } else if let Some(r) = &state.report {
-                let done = r.eligibility.iter().filter(|e| e.met).count();
-                let color = if r.conflicts.is_empty() { TEAL } else { AMBER };
-                ui.add(
-                    Label::new(
-                        RichText::new(format!("{done} / {} targets met", r.eligibility.len()))
-                            .color(color),
-                    )
-                    .extend(),
-                );
+                let total = r.eligibility.len() + r.conditions.len();
+                let done = r.eligibility.iter().filter(|e| e.met).count()
+                    + r.conditions.iter().filter(|e| e.met).count();
+                let label = if total == 0 {
+                    "Choose targets".into()
+                } else if total == 1 {
+                    format!("{done} / 1 target met")
+                } else {
+                    format!("{done} / {total} targets met")
+                };
+                let color = if r.conflicts.is_empty() && r.warnings.is_empty() {
+                    TEAL
+                } else {
+                    AMBER
+                };
+                ui.add(Label::new(RichText::new(label).color(color)).extend());
             }
         });
         ui.separator();

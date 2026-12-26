@@ -4,7 +4,7 @@ use super::{Bill, Book, Goals, Item, Method, Progress, Recipe, alias, library, o
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const EVIDENCE: &str = "https://github.com/S-Borkowski/ExilePact2/blob/main/docs/crafting-helper/crafting-mechanics.md";
+pub const EVIDENCE: &str = "https://github.com/S-Borkowski/ExilePact2/blob/4b288edff92b11f6c2934fe3356b05451aca98a3/docs/crafting-helper/crafting-mechanics.md";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Coverage {
@@ -119,7 +119,7 @@ impl Coverage {
         add(
             "Transmutation and Augmentation",
             "Ordinary pool",
-            "Magic allows one prefix and one suffix. The grade raises a level floor and can still miss a requested tier. Only the failed opening permits a different base.",
+            "Magic starts with one prefix and one suffix slot before base modifiers. Higher grades raise the level floor and can still miss a requested tier. Only the failed opening permits a different base.",
             &[],
         );
         add(
