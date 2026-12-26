@@ -8,12 +8,14 @@ on:
   workflow_dispatch:
 jobs:
   push-beta:
+    # Only the upstream project publishes the scheduled PoB2 beta.
+    if: github.repository == 'PathOfBuildingCommunity/PathOfBuilding-PoE2'
     runs-on: ubuntu-22.04
     steps:
             - name: Set line endings
               run: git config --global core.autocrlf true
             - name: Checkout
-              uses: actions/checkout@v3
+              uses: actions/checkout@v6
               with:
                 ref: 'dev'
                 fetch-depth: 0

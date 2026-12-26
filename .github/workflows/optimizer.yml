@@ -1,0 +1,40 @@
+name: PoE2 Optimizer
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'assistant/**', '.github/workflows/optimizer.yml' ]
+  pull_request:
+    branches: [ main ]
+    paths: [ 'assistant/**', '.github/workflows/optimizer.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0-x86_64-pc-windows-gnu
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up the GNU toolchain
+        shell: pwsh
+        run: |
+          & C:\msys64\usr\bin\bash.exe -lc 'pacman -Sy --needed --noconfirm make mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils'
+          if ($LASTEXITCODE) { throw 'MinGW or make unavailable' }
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rustfmt,clippy
+      - name: Check the native application with synthetic fixtures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PATH = "C:\msys64\mingw64\bin;C:\msys64\usr\bin;$env:PATH"
+          $manifest = 'assistant/Cargo.toml'
+          cargo fmt --manifest-path $manifest --all --check
+          cargo check --manifest-path $manifest --locked --all-targets
+          cargo test --manifest-path $manifest --locked --offline --workspace
+          cargo clippy --manifest-path $manifest --locked --offline --all-targets -- -D warnings
