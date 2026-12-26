@@ -17,7 +17,7 @@ impl Case {
         Ok(fs::read(storage::database(self.home()))?)
     }
     fn call(&self, args: &[&str]) -> Result<Value> {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_pob2-optimizer"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_poe2-optimizer"));
         cmd.current_dir(env!("CARGO_MANIFEST_DIR"))
             .arg("--home")
             .arg(self.home())
@@ -252,7 +252,7 @@ fn explicit_export_inventory_and_bookmark_are_local_only() -> Result<()> {
     let path = root.join("sample.XML");
     fs::write(&path, pob2_optimizer::engine::DEMO)?;
     fs::write(root.join("settings.json"), "never read")?;
-    let listed = Command::new(env!("CARGO_BIN_EXE_pob2-optimizer"))
+    let listed = Command::new(env!("CARGO_BIN_EXE_poe2-optimizer"))
         .arg("--home")
         .arg(t.home())
         .args(["builds", "--folder"])
@@ -267,7 +267,7 @@ fn explicit_export_inventory_and_bookmark_are_local_only() -> Result<()> {
     fs::write(t.home().join("imports/Sample.xml"), "invalid")?;
     assert!(t.call(&["sync", SAMPLE, "--estimates"]).is_err());
     let send = |text: &str| -> Result<bool> {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_pob2-optimizer"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_poe2-optimizer"))
             .arg("--home")
             .arg(t.home())
             .args(["character-page", SAMPLE, "--stdin", "--league", "Practice"])

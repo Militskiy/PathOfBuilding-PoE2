@@ -42,6 +42,7 @@ impl Vault {
             reg.ports,
             reg.path
         ));
+        // Existing Windows grants are looked up by this exact pre-rename target.
         let target = format!("PoE2 Assistant/GGG/{key}");
         Ok(Self::new(home, Arc::new(win::WindowsCredential(target))))
     }
@@ -203,7 +204,7 @@ mod win {
             if value.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
                 return Err(Failure::Credential);
             }
-            let mut user = wide("PoE2 Assistant");
+            let mut user = wide("PoE2 Optimizer");
             let mut blob = Zeroizing::new(value.as_bytes().to_vec());
             let data = CREDENTIALW {
                 Type: CRED_TYPE_GENERIC,

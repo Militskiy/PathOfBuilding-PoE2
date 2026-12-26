@@ -66,7 +66,36 @@ fn main() {
     }
     icon.resize(icon.len() + mask as usize, 0);
     fs::write(out.join("crest.ico"), icon).unwrap();
-    fs::write(out.join("crest.rc"), "1 ICON \"crest.ico\"\n").unwrap();
+    let version = env!("CARGO_PKG_VERSION");
+    let numbers = version.replace('.', ",");
+    let resources = format!(
+        r#"1 ICON "crest.ico"
+1 VERSIONINFO
+FILEVERSION {numbers},0
+PRODUCTVERSION {numbers},0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "PoE2 Optimizer\0"
+            VALUE "FileVersion", "{version}\0"
+            VALUE "InternalName", "poe2-optimizer\0"
+            VALUE "OriginalFilename", "poe2-optimizer.exe\0"
+            VALUE "ProductName", "PoE2 Optimizer\0"
+            VALUE "ProductVersion", "{version}\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
+"#
+    );
+    fs::write(out.join("crest.rc"), resources).unwrap();
     let (tool, args, target) = if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
         (
             "windres",
@@ -87,10 +116,10 @@ fn main() {
         .is_ok_and(|s| s.success())
     {
         println!(
-            "cargo:rustc-link-arg-bin=pob2-optimizer={}",
+            "cargo:rustc-link-arg-bin=poe2-optimizer={}",
             out.join(target).display()
         );
     } else {
-        println!("cargo:warning=No resource compiler. Using the window icon only.");
+        println!("cargo:warning=Windows resources unavailable. Using the window icon only.");
     }
 }

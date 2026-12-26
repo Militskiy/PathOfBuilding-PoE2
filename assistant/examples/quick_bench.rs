@@ -51,13 +51,13 @@ fn main() -> Result<()> {
     let base = home.join("seed.sqlite3");
     let dest = storage::database(home);
     fs::copy(&dest, &base)?;
-    let exe = home.join("pob2-optimizer.exe");
+    let exe = home.join("poe2-optimizer.exe");
     let built = std::env::current_exe()?
         .parent()
         .unwrap()
         .parent()
         .unwrap()
-        .join("pob2-optimizer.exe");
+        .join("poe2-optimizer.exe");
     fs::copy(
         std::env::args_os().nth(1).map(Into::into).unwrap_or(built),
         &exe,
@@ -67,7 +67,7 @@ fn main() -> Result<()> {
         "Engine must be absent"
     );
     let args = [
-        "pob2-optimizer",
+        "poe2-optimizer",
         "--home",
         home.to_str().unwrap(),
         "quick-loot",

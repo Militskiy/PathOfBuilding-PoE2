@@ -208,7 +208,7 @@ impl Assistant {
         label(
             &p,
             pos2(x + 79., y + 63.),
-            "A S S I S T A N T",
+            "O P T I M I Z E R",
             strong(11.),
             GOLD,
         );

@@ -54,7 +54,7 @@ impl Source {
                 .redirect(Policy::none())
                 .timeout(Duration::from_secs(90))
                 .connect_timeout(Duration::from_secs(8))
-                .user_agent(concat!("PoE2-Assistant/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("PoE2-Optimizer/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .context("Could not prepare the release connection")?;
             return Ok(Some(Self::Site(client, base)));

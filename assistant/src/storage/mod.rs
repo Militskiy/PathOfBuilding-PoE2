@@ -23,8 +23,10 @@ const MIGRATIONS: &[&str] = &[
     include_str!("confirmations.sql"),
 ];
 pub fn default_home() -> Result<PathBuf> {
+    // The existing profile path also forms part of the Windows credential target.
     Ok(PathBuf::from(
-        std::env::var_os("LOCALAPPDATA").context("Choose an assistant data folder with --home")?,
+        std::env::var_os("LOCALAPPDATA")
+            .context("Choose a PoE2 Optimizer data folder with --home")?,
     )
     .join("PoB2-optimizer"))
 }
@@ -68,7 +70,7 @@ fn initialize(db: &mut Connection, write: bool) -> Result<()> {
     let id: i32 = db.pragma_query_value(None, "application_id", |r| r.get(0))?;
     ensure!(
         version <= MIGRATIONS.len() as u32,
-        "This database requires a newer assistant"
+        "This database requires a newer version of PoE2 Optimizer"
     );
     ensure!(
         id == APPLICATION_ID
@@ -77,7 +79,7 @@ fn initialize(db: &mut Connection, write: bool) -> Result<()> {
                 && db.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r
                     .get::<_, i64>(0))?
                     == 0,
-        "Unexpected database. Choose a separate assistant home"
+        "Unexpected database. Choose a separate PoE2 Optimizer data folder"
     );
     if version < MIGRATIONS.len() as u32 {
         ensure!(
@@ -88,7 +90,7 @@ fn initialize(db: &mut Connection, write: bool) -> Result<()> {
         let current: u32 = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
         ensure!(
             current <= MIGRATIONS.len() as u32,
-            "This database requires a newer assistant"
+            "This database requires a newer version of PoE2 Optimizer"
         );
         for sql in &MIGRATIONS[current as usize..] {
             tx.execute_batch(sql)?

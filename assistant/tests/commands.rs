@@ -17,7 +17,7 @@ fn shortcut_uses_supplied_input_and_private_never_publishes() {
     fs::write(&file, json!([stack, blades[0], blades[1]]).to_string()).unwrap();
     let invoke = |extra: &[&str]| {
         let mut args = vec![
-            "pob2-optimizer",
+            "poe2-optimizer",
             "--home",
             home.to_str().unwrap(),
             "ql",

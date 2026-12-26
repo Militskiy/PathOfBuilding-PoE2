@@ -66,7 +66,7 @@ impl fmt::Display for Failure {
             }
             Credential => "Windows Credential Manager is unavailable or the saved login is invalid.",
             CredentialBusy => "Another window is updating this login. Try again shortly.",
-            Changed => "Your saved login changed in another window. Reopen PoE2 Assistant to use the current login.",
+            Changed => "Your saved login changed in another window. Reopen PoE2 Optimizer to use the current login.",
             Occupied => {
                 "The permitted loopback ports are occupied. Close the other sign-in and retry."
             }
@@ -173,7 +173,7 @@ impl Registration {
     }
     pub fn user_agent(&self) -> String {
         format!(
-            "OAuth {}/{} (contact: {}) PoB2-optimizer/Windows-x64",
+            "OAuth {}/{} (contact: {}) PoE2-Optimizer/Windows-x64",
             self.client_id,
             env!("CARGO_PKG_VERSION"),
             self.contact

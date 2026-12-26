@@ -24,7 +24,7 @@ use std::path::PathBuf;
 #[derive(Debug, Parser)]
 #[command(
     version,
-    about = "Path of Building 2 • Windows assistant. Run without a command for the desktop."
+    about = "PoE2 Optimizer for Windows. Run without a command for the desktop."
 )]
 pub struct Cli {
     #[arg(long, global = true)]
@@ -68,7 +68,7 @@ pub enum Command {
     /// Saved summaries in a single league or across all leagues.
     #[command(visible_alias = "character-list")]
     Characters(characters::Characters),
-    /// List local XML exports in an explicit folder or the assistant imports folder.
+    /// List local XML exports in an explicit folder or the profile's imports folder.
     Builds {
         #[arg(long)]
         folder: Option<PathBuf>,

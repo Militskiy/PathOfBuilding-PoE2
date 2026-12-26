@@ -687,6 +687,7 @@ pub fn launch(home: PathBuf) -> Result<()> {
     launch_with_recovery(home, false)
 }
 pub fn launch_with_recovery(home: PathBuf, damaged: bool) -> Result<()> {
+    const TITLE: &str = "PoE2 Optimizer";
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(egui::IconData {
@@ -694,13 +695,13 @@ pub fn launch_with_recovery(home: PathBuf, damaged: bool) -> Result<()> {
                 width: 64,
                 height: 64,
             })
-            .with_title("PoE2 Assistant")
+            .with_title(TITLE)
             .with_inner_size([1280., 828.])
             .with_min_inner_size([724., 480.]),
         ..Default::default()
     };
     eframe::run_native(
-        "PoE2 Assistant",
+        TITLE,
         opts,
         Box::new(move |cc| {
             let mut app = Assistant::start(&cc.egui_ctx, home);

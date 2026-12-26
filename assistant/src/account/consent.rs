@@ -211,7 +211,7 @@ impl Pending {
                     let (status, response) = if outcome.is_ok() {
                         (
                             "200 OK",
-                            "Return to PoE2 Assistant to finish linking. You can close this tab.",
+                            "Return to PoE2 Optimizer to finish linking. You can close this tab.",
                         )
                     } else {
                         (

@@ -53,7 +53,7 @@ unsafe extern "system" fn inspect(window: HWND, param: LPARAM) -> BOOL {
         GetWindowThreadProcessId(window, Some(&mut pid));
         if pid == target.pid && IsWindowVisible(window).as_bool() {
             let len = GetWindowTextW(window, &mut title);
-            if len > 0 && String::from_utf16_lossy(&title[..len as usize]) == "PoE2 Assistant" {
+            if len > 0 && String::from_utf16_lossy(&title[..len as usize]) == "PoE2 Optimizer" {
                 target.found = Some(window);
             }
         }

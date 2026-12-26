@@ -116,7 +116,7 @@ fn preview_receipt_is_bound_to_input_character_and_revision() -> Result<()> {
     let root = home.path().join("clean");
     let run = |extra: &[&str]| {
         let mut args = vec![
-            "pob2-optimizer",
+            "poe2-optimizer",
             "--home",
             root.to_str().unwrap(),
             "build-sync",

@@ -1,12 +1,19 @@
 [package]
-name = "pob2-optimizer"
-version = "0.1.3"
+name = "poe2-optimizer"
+version = "0.1.4"
 edition = "2024"
 rust-version = "1.100"
 publish = false
 license = "MIT"
-description = "Native PoE2 assistant for Windows x64"
-default-run = "pob2-optimizer"
+description = "PoE2 Optimizer for Windows x64"
+default-run = "poe2-optimizer"
+
+[lib]
+name = "pob2_optimizer"
+
+[[bin]]
+name = "poe2-optimizer"
+path = "src/main.rs"
 
 [workspace]
 resolver = "3"

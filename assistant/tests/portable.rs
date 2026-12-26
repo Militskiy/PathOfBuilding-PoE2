@@ -35,7 +35,7 @@ impl Install {
                 .starts_with(env::current_dir()?.canonicalize()?),
             "Choose TEMP outside the checkout"
         );
-        let folder = root.join("PoE2 Assistant");
+        let folder = root.join("PoE2 Optimizer");
         let home = root.join("Practice");
         fs::create_dir(&home)?;
         let source = copy_verified(&folder, "POB2_TEST_RELEASE")?;

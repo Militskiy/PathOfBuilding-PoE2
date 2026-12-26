@@ -231,7 +231,7 @@ impl Form {
                         .desired_width(f32::INFINITY)
                         .desired_rows(9)
                         .char_limit(65_537)
-                        .hint_text("Assistant item v1 or GGG Item JSON"),
+                        .hint_text("Optimizer item v1 or GGG Item JSON"),
                 );
                 identify(&edit, "Base item JSON");
                 if edit.changed() {
