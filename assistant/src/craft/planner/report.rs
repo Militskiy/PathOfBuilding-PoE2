@@ -34,6 +34,7 @@ pub struct Request {
     pub resources: Resources,
     pub strategy: super::Strategy,
     pub exalt: super::ExaltInput,
+    pub rehearsal: Option<super::Settings>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Report {
@@ -51,9 +52,29 @@ pub struct Report {
     pub proof: Proof,
     pub progress: super::Progress,
     pub odds: super::OddsReport,
+    pub rehearsal: Option<super::Rehearsal>,
+    pub rehearsal_issue: Option<String>,
     pub methods: Vec<super::Recipe>,
+    pub coverage: super::Coverage,
     pub quotes: std::collections::BTreeMap<String, super::Quote>,
     pub pricing_warning: Option<String>,
+    pub starting_value: super::Money,
+}
+// Treat unverified text as one inert line even in HTML-capable Markdown readers.
+fn literal(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        match c {
+            '\n' | '\r' => out.push_str(" · "),
+            '\\' | '&' | '<' | '>' | '[' | ']' | '*' | '_' | '!' | '#' | '|' | '\u{60}' | ':' => {
+                let _ = write!(out, "&#{};", c as u32);
+            }
+            '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => (),
+            _ if c.is_control() => (),
+            _ => out.push(c),
+        }
+    }
+    out
 }
 impl Report {
     pub fn markdown(&self) -> String {
@@ -61,13 +82,16 @@ impl Report {
         let mut out = format!(
             "# Crafting · {}\n\n{} · Item level {} · {} · {}% quality\n\n",
             item.base,
-            self.league,
+            literal(&self.league),
             item.item_level,
             item.rarity.label(),
             item.quality
         );
         for effect in &item.implicits {
-            let _ = writeln!(out, "- Implicit · {}", effect.replace('\n', " · "));
+            let _ = writeln!(out, "- Implicit · {}", literal(effect));
+        }
+        for effect in &item.enchants {
+            let _ = writeln!(out, "- Enchantment · {}", literal(effect));
         }
         for socket in &item.sockets {
             let _ = writeln!(out, "- Socket · {socket}");
@@ -103,11 +127,13 @@ impl Report {
             );
         }
         for issue in self.conflicts.iter().chain(&self.warnings) {
-            let _ = writeln!(out, "- Review · {issue}");
+            let _ = writeln!(out, "- Review · {}", literal(issue));
         }
         self.proof_text(&mut out);
         self.progress_text(&mut out);
         self.odds_text(&mut out);
+        self.rehearsal_text(&mut out);
+        self.coverage_text(&mut out);
         let _ = writeln!(
             out,
             "\nRules {} · PoB2 {} · item {}",
@@ -189,9 +215,30 @@ pub fn analyze_in(
         cancel,
     )?;
     let odds = super::odds::estimate(item, &effective, &progress, &book, warnings.first());
+    let mut rehearsal = None;
+    let mut rehearsal_issue = None;
+    if let Some(settings) = request.rehearsal {
+        match super::simulation::rehearse(
+            item,
+            &effective,
+            &proof,
+            &journal.state,
+            &book,
+            settings,
+            cancel,
+        ) {
+            Ok(v) => rehearsal = Some(v),
+            Err(e) => rehearsal_issue = Some(e.to_string()),
+        }
+    }
     cancel.check()?;
+    let methods = super::ingredients(item, goals);
+    let coverage = super::Coverage::check(item, goals, &methods, &progress, &book);
     Ok(Report {
+        coverage,
         odds,
+        rehearsal,
+        rehearsal_issue,
         league: league.into(),
         item: item.clone(),
         fingerprint,
@@ -205,7 +252,8 @@ pub fn analyze_in(
         finished,
         proof,
         progress,
-        methods: super::ingredients(item, goals),
+        methods,
+        starting_value: book.totals(effective.resources.starting_ex),
         quotes: book.quotes,
         pricing_warning: book.warning,
     })
@@ -224,6 +272,11 @@ impl Report {
             proof.visited,
             proof.considered,
             self.request.resources.shown_cap()
+        );
+        let _ = writeln!(
+            out,
+            "\nStarting item · {} · manual opportunity value excluded from spend",
+            self.starting_value
         );
         if self.request.resources.example {
             out.push_str("\nIllustrative prices only. No market data or availability claim.\n");
@@ -370,6 +423,12 @@ impl Report {
                     let _ = writeln!(out, "[Alternative]({alt})");
                 }
             }
+            if !v.side_options.is_empty() {
+                out.push_str("\n### Side choices for one addition\n\n");
+                for opt in &v.side_options {
+                    let _ = writeln!(out, "- {} · {}", opt.name(), opt.detail());
+                }
+            }
             for row in &v.rows {
                 let _ = writeln!(
                     out,
@@ -394,6 +453,127 @@ impl Report {
                         super::percent(Some(accepted))
                     );
                 }
+            }
+        }
+    }
+}
+
+impl Report {
+    fn rehearsal_text(&self, out: &mut String) {
+        if let Some(message) = &self.rehearsal_issue {
+            let _ = writeln!(out, "\n## Rehearsal unavailable\n\n{message}");
+        }
+        let Some(v) = &self.rehearsal else { return };
+        let s = &v.settings;
+        let _ = writeln!(
+            out,
+            "\n## Rehearsal · {} paths per model\n\n{} · seed {} · {} actions · {} · {} · {} states\n\nRemaining shopping budget · {}\n\n{}\n",
+            super::TRIALS,
+            if s.five {
+                "Five keepers"
+            } else {
+                "All required targets"
+            },
+            s.seed,
+            s.limit,
+            self.request.strategy.grade.label(),
+            self.request.strategy.aim.label(),
+            v.states,
+            self.progress.remaining.shown_cap(),
+            v.policy
+        );
+        if let Some(q) = self.quotes.get(super::DIVINE) {
+            let _ = writeln!(out, "1 div = {} ex · {}", q.ex, q.label());
+        }
+        for (title, m) in [
+            ("Primary estimate", Some(&v.primary)),
+            ("Alternative weights", v.alternate.as_ref()),
+        ] {
+            let Some(m) = m else { continue };
+            let _ = writeln!(out, "\n### {title}\n\n{}\n\n{}\n", m.label(), m.usage());
+            for (reason, n) in &m.reasons {
+                let _ = writeln!(
+                    out,
+                    "- {} · {n} ({:.2}%)",
+                    reason.label(),
+                    *n as f64 * 100. / m.trials as f64
+                );
+            }
+            for (label, d) in m.spending() {
+                let _ = writeln!(
+                    out,
+                    "\n{label} through stopping · mean {} · median {} · P90 {} · max {}",
+                    d.mean, d.median, d.p90, d.maximum
+                );
+            }
+            for (label, names) in [("Missing prices", &m.unpriced), ("Stale prices", &m.stale)] {
+                if !names.is_empty() {
+                    let _ = writeln!(
+                        out,
+                        "\n{label} · {}",
+                        names.iter().cloned().collect::<Vec<_>>().join(", ")
+                    );
+                }
+            }
+            let _ = writeln!(out, "\n{}\n\nAverage materials per path\n", m.completion());
+            for (name, use_) in &m.resources {
+                let quote = use_.quote.as_ref().map_or_else(
+                    || "unknown".into(),
+                    |q| format!("{} ex each · {}", q.ex, q.label()),
+                );
+                let _ = writeln!(
+                    out,
+                    "- {name} · used {:.4} · buy {:.4} · {quote}",
+                    use_.mean_used, use_.mean_buy
+                );
+            }
+        }
+        out.push_str("\nSampling intervals cover random draws only. Community weights and rules may differ in game. No expenses were recorded.\n");
+    }
+}
+
+impl Report {
+    fn coverage_text(&self, out: &mut String) {
+        let audit = &self.coverage;
+        let _ = writeln!(
+            out,
+            "\n## Method coverage\n\n{}\n\nUnmapped Essences · {}\n",
+            audit.summary(),
+            audit.missing_mappings.join(", ")
+        );
+        if !audit.candidates.is_empty() {
+            out.push_str("### Essence tiers for requested groups\n\n");
+            for candidate in &audit.candidates {
+                let _ = writeln!(
+                    out,
+                    "- {} · {} · {}",
+                    candidate.label(),
+                    candidate
+                        .blocked
+                        .as_deref()
+                        .unwrap_or("Eligible Magic promotion"),
+                    candidate.price.detail()
+                );
+            }
+        }
+        let _ = writeln!(
+            out,
+            "\n### Interactions and exclusions\n\n[Mechanic evidence]({}) · also checked against RePoE material descriptions and PoB2 Essence.lua.\n",
+            audit.source
+        );
+        for mechanic in &audit.mechanics {
+            let _ = writeln!(
+                out,
+                "- {} · {} · {}",
+                mechanic.name, mechanic.scope, mechanic.reason
+            );
+            if let Some(bill) = &mechanic.bill {
+                let _ = writeln!(
+                    out,
+                    "  - {} · {}",
+                    mechanic.inputs.join(" + "),
+                    bill.detail()
+                );
             }
         }
     }

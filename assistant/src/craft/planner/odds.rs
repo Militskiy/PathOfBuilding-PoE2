@@ -254,9 +254,57 @@ impl Odds {
 pub struct Comparison {
     pub target: &'static Modifier,
     pub rows: Vec<Odds>,
+    pub side_options: Vec<SideOption>,
     pub evidence: Option<Evidence>,
     pub level: u32,
     pub affixes: Vec<Line>,
+}
+/// Cost of one identical addition with different Omen choices. No result here
+/// authorizes spending or changes the operation selected in the route.
+#[derive(Clone, Debug, Serialize)]
+pub struct SideOption {
+    pub roll: Roll,
+    pub primary: Option<Rates>,
+    pub alternate: Option<Rates>,
+    pub unavailable: Option<String>,
+    pub exclusion: Option<String>,
+    pub price: Bill,
+}
+impl SideOption {
+    pub fn name(&self) -> String {
+        match self.roll.side {
+            None => format!("{} · no Omen", self.roll.name()),
+            Some(side) => format!(
+                "{} + {}",
+                self.roll.name(),
+                super::omen(
+                    side,
+                    if self.roll.orb == Orb::Regal {
+                        "Coronation"
+                    } else {
+                        "Exaltation"
+                    }
+                )
+            ),
+        }
+    }
+    pub fn detail(&self) -> String {
+        if let Some(reason) = &self.unavailable {
+            return reason.clone();
+        }
+        let mut line = format!(
+            "Stat and tier {} · {}",
+            percent(self.primary.as_ref().map(|r| r.tier)),
+            self.price.detail()
+        );
+        if let Some(v) = self.primary.as_ref().and_then(|r| r.accepted) {
+            line.push_str(&format!(" · any accepted {}", percent(Some(v))));
+        }
+        if let Some(reason) = &self.exclusion {
+            line.push_str(&format!(" · {reason}"))
+        }
+        line
+    }
 }
 fn target(item: &Item, goals: &Goals, selection: Option<&ExaltInput>) -> Result<&'static Modifier> {
     let choice = goals.hard().find(|g| !g.total && !g.met(item));
@@ -312,7 +360,34 @@ fn compare(
             Odds::compute(item, user.is_none().then_some(goals), goal, r, book, model)
         })
         .collect();
+    let mut side_options = vec![];
+    if matches!(roll.orb, Orb::Exalted | Orb::Regal) {
+        for side in [None, Some(Side::Prefix), Some(Side::Suffix)] {
+            for grade in Grade::ALL {
+                let mut other = roll.clone();
+                other.side = side;
+                other.grade = grade;
+                let v = Odds::compute(
+                    item,
+                    user.is_none().then_some(goals),
+                    goal,
+                    other,
+                    book,
+                    model,
+                );
+                side_options.push(SideOption {
+                    roll: v.roll,
+                    primary: v.primary,
+                    alternate: v.alternate,
+                    price: v.price,
+                    unavailable: v.unavailable,
+                    exclusion: v.exclusion,
+                });
+            }
+        }
+    }
     Ok(Comparison {
+        side_options,
         target: goal,
         rows,
         evidence: model.map(Model::info),

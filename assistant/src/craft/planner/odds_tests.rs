@@ -18,6 +18,16 @@ fn the_three_probabilities_are_distinct_and_come_from_the_pool() -> Result<()> {
     let item = read_item(example("one-exalt"))?;
     let r = check(&item, Default::default())?;
     let odds = r.odds.exalt.as_ref().unwrap();
+    assert_eq!(odds.side_options.len(), 9);
+    for grade in 0..3 {
+        let plain = &odds.side_options[grade];
+        let closed = &odds.side_options[grade + 3];
+        let same = &odds.side_options[grade + 6];
+        assert!(closed.unavailable.is_some() && closed.primary.is_none());
+        assert_eq!(plain.primary, same.primary);
+        assert_eq!(same.price.lines.len(), 2);
+        assert!(same.price.consumed.ex.is_none());
+    }
     let evidence = odds.evidence.as_ref().unwrap();
     assert_eq!(
         (evidence.tiers, evidence.defaults, evidence.differences),

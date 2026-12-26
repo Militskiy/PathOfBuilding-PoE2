@@ -279,6 +279,11 @@ impl Item {
     /// Export only the reviewed item fields. Never include player, account or listing identifiers.
     pub fn as_json(&self) -> Result<String> {
         self.check_ready()?;
+        self.editor_json()
+    }
+    /// Preserve unresolved lines in the local editor without storing unrelated fields.
+    pub fn editor_json(&self) -> Result<String> {
+        self.validate()?;
         let side = |s| {
             self.affixes.iter().filter(|m|m.modifier.side==s)
             .map(|l|(l.modifier.family.clone(),serde_json::json!({"id":l.modifier.id,"rolls":l.rolls,"fractured":l.fractured,"marked":l.marked})))
@@ -286,7 +291,7 @@ impl Item {
         };
         Ok(serde_json::to_string_pretty(&serde_json::json!({
             "version":1,"base":self.base,"itemLevel":self.item_level,"rarity":self.rarity,"quality":self.quality,
-            "sockets":self.sockets,"implicits":self.implicits,"prefixes":side(Side::Prefix),"suffixes":side(Side::Suffix),
+            "sockets":self.sockets,"implicits":self.implicits,"enchants":self.enchants,"prefixes":side(Side::Prefix),"suffixes":side(Side::Suffix),
         }))?)
     }
 }

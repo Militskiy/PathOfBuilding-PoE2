@@ -117,10 +117,13 @@ pub fn socket_effect(item: &Item, name: &str) -> Option<&'static str> {
 }
 
 const PROMOTION: &str = "Upgrades a Magic item to a Rare item, adding a guaranteed modifier";
+pub(super) fn is_promotion(name: &str) -> bool {
+    library().descriptions.get(name).map(String::as_str) == Some(PROMOTION)
+}
 fn promotion(item: &Item, name: &str, id: &str) -> Recipe {
     let source = library();
     let m = source.modifier(&item.base, id).ok();
-    let blocked = if source.descriptions.get(name).map(String::as_str) != Some(PROMOTION) {
+    let blocked = if !is_promotion(name) {
         Some("Different operation. Removal, replacement and special Essence effects need separate verification.".into())
     } else if m.is_none() {
         Some(

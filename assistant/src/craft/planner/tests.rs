@@ -92,6 +92,22 @@ fn grouped_observations_and_identity() -> Result<()> {
     assert_eq!(item.sockets, ["empty"]);
     assert!(item.fractured());
     assert!(!item.as_json()?.contains("PRIVATE_OVERRIDE"));
+    let mut odd = raw.clone();
+    odd["enchantMods"] = json!(["<tag>\n![link](anywhere)"]);
+    let restricted = read_item(&odd.to_string())?;
+    let cleaned = restricted.editor_json()?;
+    assert!(!cleaned.contains("PRIVATE_OVERRIDE"));
+    assert_eq!(read_item(&cleaned)?, restricted);
+    let home = tempfile::tempdir()?;
+    let r = analyze(
+        home.path(),
+        "Practice",
+        &restricted,
+        &Request::default(),
+        &Cancel::default(),
+    )?;
+    assert!(!r.markdown().contains("<tag>") && !r.markdown().contains("![link]"));
+    assert!(r.progress.next.is_none() && r.proof.status == Status::Incomplete);
     let mut bad = raw;
     bad["explicitMods"][0]["description"] =
         json!("77% increased Physical Damage\n+201 to Accuracy Rating");

@@ -8,6 +8,7 @@ use crate::{
 mod editor;
 mod guarantees;
 mod odds;
+mod rehearsal;
 mod supplies;
 #[cfg(test)]
 mod tests;
@@ -22,6 +23,7 @@ enum Tab {
     Supplies,
     Track,
     Exalt,
+    Rehearsal,
 }
 
 #[derive(Default)]
@@ -31,6 +33,7 @@ pub(super) struct Form {
     raw: String,
     draft: editor::Draft,
     store: supplies::Editor,
+    simulation: p::Settings,
     branch: usize,
     exalt_ui: odds::Controls,
     journal: Arc<p::Journal>,
@@ -59,9 +62,18 @@ impl Start {
     fn parse(self, home: &std::path::Path, league: &str) -> Result<(p::Item, String, p::Request)> {
         let item = match self {
             Self::Json(raw, goals) => {
+                let item = p::read_item(&raw)?;
+                let cleaned = if ["sword73", "sword82", "one-exalt", "boots", "normal", "rare"]
+                    .iter()
+                    .any(|key| raw == p::example(key))
+                {
+                    raw
+                } else {
+                    item.editor_json()?
+                };
                 return Ok((
-                    p::read_item(&raw)?,
-                    raw,
+                    item,
+                    cleaned,
                     p::Request {
                         goals,
                         ..Default::default()
@@ -92,6 +104,7 @@ enum Action {
     Reset,
     Import(Start),
     Update,
+    Rehearse,
     Clear,
     Cancel,
 }
@@ -151,6 +164,11 @@ impl Assistant {
     fn crafting_run(&mut self, ctx: &Context, start: Option<Start>) {
         self.crafting_task(ctx, start, None)
     }
+    fn rehearse(&mut self, ctx: &Context) {
+        self.craft.request.rehearsal = Some(self.craft.simulation);
+        self.crafting_task(ctx, None, None);
+        self.craft.request.rehearsal = None;
+    }
     fn crafting_task(&mut self, ctx: &Context, start: Option<Start>, change: Option<Change>) {
         let league = self.league.clone();
         let state = &mut self.craft;
@@ -160,6 +178,7 @@ impl Assistant {
         state.branch = 0;
         if start.is_some() {
             state.store = Default::default();
+            state.simulation = Default::default();
             state.exalt_ui = Default::default();
             state.journal = Default::default();
             state.tracker = Default::default();
@@ -275,6 +294,7 @@ impl Assistant {
                 (Tab::Supplies, "Materials"),
                 (Tab::Track, "Progress"),
                 (Tab::Exalt, "One Exalt"),
+                (Tab::Rehearsal, "Rehearse"),
             ] {
                 let enabled = tab == Tab::Base || state.item.is_some();
                 let active = tab == state.tab;
@@ -299,9 +319,13 @@ impl Assistant {
                 }
             } else if let Some(r) = &state.report {
                 let done = r.eligibility.iter().filter(|e| e.met).count();
-                ui.colored_label(
-                    if r.conflicts.is_empty() { TEAL } else { AMBER },
-                    format!("{done} / {} targets met", r.eligibility.len()),
+                let color = if r.conflicts.is_empty() { TEAL } else { AMBER };
+                ui.add(
+                    Label::new(
+                        RichText::new(format!("{done} / {} targets met", r.eligibility.len()))
+                            .color(color),
+                    )
+                    .extend(),
                 );
             }
         });
@@ -324,6 +348,7 @@ impl Assistant {
                     Tab::Targets => state.target_panel(ui, &mut action),
                     Tab::Track=>state.track_panel(ui,&mut action,busy),
                     Tab::Exalt=>state.exalt_panel(ui,&mut action),
+                    Tab::Rehearsal=>state.rehearsal_panel(ui,&mut action,busy),
                     Tab::Review => state.review_panel(ui, &mut action),
                     Tab::Supplies => state.supply_panel(ui, &self.league, &mut action),
                 }
@@ -338,6 +363,7 @@ impl Assistant {
             }
             Some(Action::Import(source)) => self.crafting_run(parent.ctx(), Some(source)),
             Some(Action::Update) => self.crafting_run(parent.ctx(), None),
+            Some(Action::Rehearse) => self.rehearse(parent.ctx()),
             Some(Action::Cancel) => {
                 self.invalidate();
                 self.craft.report = None;

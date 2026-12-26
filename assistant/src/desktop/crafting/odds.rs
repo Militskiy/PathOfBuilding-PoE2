@@ -13,6 +13,7 @@ fn picker(
     query: &mut String,
     family: Option<&str>,
     tier: Option<u32>,
+    initialize: bool,
 ) -> Option<&'static Modifier> {
     let filter = ui.add(
         TextEdit::singleline(query)
@@ -33,7 +34,7 @@ fn picker(
         caption(ui, "No matching modifier family.");
         return None;
     };
-    let mut changed = filter.changed() || family.is_none();
+    let mut changed = filter.changed() || initialize && family.is_none();
     ComboBox::from_id_salt("family")
         .width(ui.available_width())
         .selected_text(&choice.text)
@@ -203,6 +204,18 @@ pub(super) fn compare(ui: &mut Ui, comp: &Comparison, tracking: bool) {
         ui,
         "Each column describes one use on this item. Tier given stat is conditional on the family appearing. It is not the chance of success per use.",
     );
+    if !comp.side_options.is_empty() {
+        ui.collapsing("Compare the cost and odds with each side Omen",|ui|{
+            caption(ui,"Each option uses one Orb and at most one side Omen. Check your reserved slots and current plan before choosing.");
+            for group in comp.side_options.chunks(3){
+                ui.separator();
+                for opt in group {
+                    ui.strong(opt.name());
+                    caption(ui,opt.detail());
+                }
+            }
+        });
+    }
     if let Some(e) = &comp.evidence {
         ui.collapsing("Weight sources and assumptions",|ui|{
             caption(ui,format!("{} · patch {} · {} · {}  ·  {}",e.primary,e.patch,e.class,e.variant,e.revision));
@@ -266,6 +279,7 @@ impl Form {
                     filter,
                     family,
                     query.tier.or_else(|| target.map(|m| m.tier)),
+                    false,
                 ) {
                     query.family = Some(m.family.clone());
                     query.tier = Some(m.tier);
@@ -342,6 +356,7 @@ impl Form {
                         &mut e.add,
                         selected.map(|m| m.family.as_str()),
                         selected.map(|m| m.tier),
+                        true,
                     ) {
                         e.active = Some(m.id.clone());
                     }

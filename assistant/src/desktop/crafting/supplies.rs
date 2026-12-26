@@ -82,12 +82,28 @@ impl Form {
             ui.horizontal_wrapped(|ui| {
                 mark(ui, league);
                 if ui
-                    .selectable_label(!store.example, "Cached exchange")
+                    .selectable_label(!store.example && !store.archive, "Cached exchange")
                     .clicked()
-                    && store.example
+                    && (store.example || store.archive)
                 {
+                    if store.example {
+                        store.quotes.clear();
+                    }
                     store.example = false;
-                    store.quotes.clear();
+                    store.archive = false;
+                    changed = true;
+                }
+                if league == p::ARCHIVE_LEAGUE
+                    && ui
+                        .selectable_label(store.archive, "25 Dec snapshot")
+                        .clicked()
+                    && !store.archive
+                {
+                    if store.example {
+                        store.quotes.clear();
+                    }
+                    store.example = false;
+                    store.archive = true;
                     changed = true;
                 }
                 if ui
@@ -96,6 +112,7 @@ impl Form {
                     && !store.example
                 {
                     if store.quotes.is_empty() {
+                        store.archive = false;
                         store.example = true;
                         store.quotes = Resources::boots_example(league).quotes;
                         changed = true;
@@ -113,6 +130,8 @@ impl Form {
             });
             if store.example {
                 ui.colored_label(AMBER,"Illustration only · 100 ex per div. Body 3, Greater Body 12, socket 1, Desert Rune 2 ex.");
+            } else if store.archive {
+                ui.colored_label(AMBER,"25 Dec 2026 · historical scenario only. Rehearsals can use these quotes under a cap. Manual prices override individual entries.");
             } else {
                 caption(
                     ui,
@@ -120,6 +139,31 @@ impl Form {
                 );
             }
             changed |= budget(ui, store);
+            ui.horizontal_wrapped(|ui| {
+                let mut manual = store.starting_ex.is_some();
+                if ui
+                    .checkbox(&mut manual, "Value the starting item separately")
+                    .changed()
+                {
+                    store.starting_ex = manual.then_some(0.);
+                    changed = true;
+                }
+                if let Some(value) = store.starting_ex.as_mut() {
+                    changed |= ui
+                        .add(
+                            DragValue::new(value)
+                                .suffix(" ex")
+                                .speed(0.1)
+                                .range(0.0..=1e12)
+                                .max_decimals(8),
+                        )
+                        .changed();
+                }
+                caption(
+                    ui,
+                    "Owned item · excluded from the shopping cap and consumption",
+                );
+            });
         });
         let mut next_name = None;
         section(ui, "Find a material", |ui| {

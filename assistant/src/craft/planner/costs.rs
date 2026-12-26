@@ -15,12 +15,16 @@ pub const REPLACEMENT: &str = "Replacement base";
 pub const ARTIFICER: &str = "Artificer's Orb";
 pub const DIVINE: &str = "Divine Orb";
 pub const EXALTED: &str = "Exalted Orb";
+pub const ARCHIVE_LEAGUE: &str = "Conquerors of Wraeclast";
+pub const ARCHIVE_AT: i64 = 1_798_214_400;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Resources {
     /// An additional shopping cap. The value of owned, spent items is also reported.
     pub cap: Option<f64>,
+    /// Optional manual valuation of the starting item. Always excluded from spend.
+    pub starting_ex: Option<f64>,
     pub in_divines: bool,
     pub owned_only: bool,
     pub stock: Counts,
@@ -31,6 +35,7 @@ pub struct Resources {
     pub league: Option<String>,
     pub fees: Counts,
     pub example: bool,
+    pub archive: bool,
 }
 impl Resources {
     pub fn boots_example(league: &str) -> Self {
@@ -60,7 +65,17 @@ impl Resources {
                 .is_none_or(|v| v.is_finite() && (0.0..=1e12).contains(&v)),
             "Check the budget"
         );
-        if !self.stock.is_empty()
+        ensure!(
+            !self.archive || !self.example && league == ARCHIVE_LEAGUE,
+            "The 25 December snapshot belongs to Conquerors of Wraeclast only. Do not mix leagues or scenarios."
+        );
+        ensure!(
+            self.starting_ex
+                .is_none_or(|n| n.is_finite() && (0.0..=1e12).contains(&n)),
+            "Check the starting item value"
+        );
+        if self.starting_ex.is_some()
+            || !self.stock.is_empty()
             || !self.quotes.is_empty()
             || !self.reserve.is_empty()
             || !self.fees.is_empty()
@@ -181,7 +196,19 @@ impl Book {
             resources: res.clone(),
             warning: None,
         };
-        if !res.example
+        if res.archive {
+            let quotes: BTreeMap<String, f64> = serde_json::from_slice(include_bytes!(
+                "../../../data/crafting/prices-2026-12-25.json"
+            ))?;
+            for (name, ex) in quotes {
+                let mut quote = Quote::fixed(ex, "Supplied snapshot");
+                quote.basis = "Historical scenario".into();
+                quote.at = Some(ARCHIVE_AT);
+                quote.stale = now.saturating_sub(ARCHIVE_AT) >= price::BALLPARK;
+                book.quotes.insert(name, quote);
+            }
+            book.warning=Some("25 Dec 2026 16:00 UTC · historical scenario only. Check fresh prices before spending.".into());
+        } else if !res.example
             && let Err(e) = book.cached(home, now, cancel)
         {
             cancel.check()?;
@@ -378,7 +405,7 @@ impl Book {
 fn valid(v: f64) -> bool {
     (1e-10..=1e10).contains(&v)
 }
-fn decimal(v: f64) -> Option<Decimal> {
+pub(super) fn decimal(v: f64) -> Option<Decimal> {
     v.to_string().parse().ok()
 }
 #[derive(Clone, Copy, Debug, Serialize, PartialEq)]

@@ -22,6 +22,27 @@ pub struct PlanCraft {
     /// Opt in to conditional random instructions after the proof check.
     #[arg(long, conflicts_with = "request")]
     pub risk: bool,
+    /// Rehearse 10,000 paths with the chosen material policy.
+    #[arg(long, requires = "risk", conflicts_with = "request")]
+    pub rehearse: bool,
+    #[arg(long, requires = "rehearse")]
+    pub seed: Option<u32>,
+    #[arg(long, requires = "rehearse")]
+    pub limit: Option<u16>,
+    #[arg(long, requires = "rehearse")]
+    pub five: bool,
+    #[arg(long, value_enum, conflicts_with = "request")]
+    pub grade: Option<p::Grade>,
+    /// Use the supplied Conquerors of Wraeclast snapshot from 25 Dec 2026.
+    #[arg(long,conflicts_with_all=["request","example_prices"])]
+    pub snapshot_prices: bool,
+    #[arg(long, conflicts_with = "request")]
+    pub base_price: Option<f64>,
+    /// Optional opportunity value in ex, separate from additional spending.
+    #[arg(long, conflicts_with = "request")]
+    pub starting_ex: Option<f64>,
+    #[arg(long, conflicts_with = "request")]
+    pub budget_ex: Option<f64>,
     /// Family ID or example alias to check in one Exalted Orb.
     #[arg(long, conflicts_with = "request")]
     pub family: Option<String>,
@@ -64,13 +85,36 @@ impl PlanCraft {
                 },
                 strategy: p::Strategy {
                     risk: self.risk,
+                    grade: self.grade.unwrap_or_default(),
                     ..Default::default()
                 },
-                resources: if self.example_prices {
-                    p::Resources::boots_example(&self.league)
-                } else {
-                    Default::default()
+                resources: {
+                    let mut r = if self.example_prices {
+                        p::Resources::boots_example(&self.league)
+                    } else {
+                        p::Resources::default()
+                    };
+                    r.archive = self.snapshot_prices;
+                    r.cap = self.budget_ex;
+                    if let Some(value) = self.starting_ex {
+                        r.league = Some(self.league.clone());
+                        r.starting_ex = Some(value);
+                    }
+                    if let Some(cost) = self.base_price {
+                        r.league = Some(self.league.clone());
+                        r.quotes.insert(p::REPLACEMENT.into(), cost);
+                    }
+                    r
                 },
+                rehearsal: self.rehearse.then(|| {
+                    let config = p::Settings::default();
+                    p::Settings {
+                        seed: self.seed.unwrap_or(config.seed),
+                        limit: self.limit.unwrap_or(config.limit),
+                        five: self.five,
+                        ..config
+                    }
+                }),
             }
         };
         ensure!(!self.league.trim().is_empty(), "Choose a league");

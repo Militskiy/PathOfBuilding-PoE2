@@ -131,6 +131,15 @@ impl Form {
                 );
             });
             ui.label(proof.note());
+            if r.starting_value.ex.is_some() {
+                caption(
+                    ui,
+                    format!(
+                        "Starting item · {} · excluded from spending",
+                        r.starting_value
+                    ),
+                );
+            }
             if r.request.resources.example {
                 ui.colored_label(
                     AMBER,
@@ -279,6 +288,42 @@ impl Form {
                     );
                 }
             }
+            caption(ui, r.coverage.summary());
+            if !r.coverage.candidates.is_empty() {
+                ui.collapsing("Compare Essence tiers for these targets", |ui| {
+                    for c in &r.coverage.candidates {
+                        ui.strong(c.label());
+                        caption(
+                            ui,
+                            c.blocked.as_deref().unwrap_or("Eligible Magic promotion"),
+                        );
+                        caption(ui, c.price.detail());
+                    }
+                });
+            }
+            ui.collapsing("Other currencies, Omens and exclusions", |ui| {
+                caption(
+                    ui,
+                    format!(
+                        "Unmapped Essences · {}",
+                        r.coverage.missing_mappings.join(", ")
+                    ),
+                );
+                for m in &r.coverage.mechanics {
+                    ui.strong(format!("{} · {}", m.name, m.scope));
+                    ui.label(m.reason);
+                    if let Some(b) = &m.bill {
+                        caption(ui, format!("{} · {}", m.inputs.join(" + "), b.detail()));
+                    }
+                }
+                caption(
+                    ui,
+                    format!(
+                        "RePoE material text, PoB2 Essence.lua and mechanic evidence · {}",
+                        r.coverage.source
+                    ),
+                );
+            });
             ui.collapsing("Methods for this item", |ui| {
                 for op in &r.methods {
                     ui.strong(&op.material);

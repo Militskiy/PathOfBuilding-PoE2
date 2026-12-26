@@ -2,6 +2,8 @@
 //! All inputs and transitions are owned copies, including those from saved loot.
 use super::Side;
 mod costs;
+mod coverage;
+pub use coverage::{Candidate, Coverage, Mechanic};
 mod goals;
 mod input;
 mod library;
@@ -13,6 +15,10 @@ mod recipe;
 mod record;
 mod report;
 mod rolls;
+mod simulation;
+pub use simulation::{
+    Distribution, MaterialUse, POLICY, Reason, Rehearsal, Results, Settings, TRIALS,
+};
 mod weights;
 pub use odds::*;
 pub use weights::Evidence as WeightEvidence;

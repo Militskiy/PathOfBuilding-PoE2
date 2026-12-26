@@ -122,6 +122,8 @@ fn render_crafting() -> Result<()> {
         ("materials", "boots", 1280, 828, 1),
         ("no-proof", "sword82", 960, 675, 1),
         ("track", "sword82", 1380, 900, 1),
+        ("rehearsal", "sword82", 1430, 1010, 1),
+        ("trial", "one-exalt", 790, 665, 1),
         ("compact", "boots", 724, 480, 1),
         ("dpi", "", 900, 660, 2),
     ] {
@@ -156,6 +158,19 @@ fn render_crafting() -> Result<()> {
             app.craft.request.strategy.risk = true;
             app.crafting_run(&ctx, None);
             finish(&ctx, &mut app);
+        }
+        if matches!(name, "rehearsal" | "trial") {
+            app.craft.tab = Tab::Rehearsal;
+            app.craft.request.strategy.risk = true;
+            app.craft.request.resources.archive = true;
+            if name == "trial" {
+                app.craft.simulation.limit = 1;
+                app.craft.request.strategy.grade = p::Grade::Ordinary;
+            }
+            app.rehearse(&ctx);
+            finish(&ctx, &mut app);
+            assert!(app.craft.report.as_ref().unwrap().rehearsal.is_some());
+            assert!(app.craft.request.rehearsal.is_none());
         }
         let mut paint = || {
             let mut input = RawInput {
@@ -193,6 +208,15 @@ fn observed_result_and_undo_cross_the_worker_boundary() -> Result<()> {
     app.craft.request.strategy.risk = true;
     app.crafting_run(&ctx, None);
     finish(&ctx, &mut app);
+    app.rehearse(&ctx);
+    let cancel = app.craft.cancel.clone();
+    app.invalidate();
+    assert!(cancel.check().is_err());
+    app.craft.simulation.limit = 1;
+    app.rehearse(&ctx);
+    finish(&ctx, &mut app);
+    assert!(app.craft.journal.is_empty());
+    assert!(app.craft.report.as_ref().unwrap().rehearsal.is_some());
     let id = p::library().tier("Greatsword", "hybrid", 1)?.id.clone();
     app.crafting_task(
         &ctx,
@@ -208,6 +232,7 @@ fn observed_result_and_undo_cross_the_worker_boundary() -> Result<()> {
     finish(&ctx, &mut app);
     assert_eq!(app.craft.tab, Tab::Track);
     assert_eq!(app.craft.journal.len(), 1);
+    assert!(app.craft.report.as_ref().unwrap().rehearsal.is_none());
     let current = app.craft.item.as_ref().unwrap();
     assert!(current.line("hybrid").is_some());
     assert_eq!(p::read_item(&app.craft.raw)?, *current);

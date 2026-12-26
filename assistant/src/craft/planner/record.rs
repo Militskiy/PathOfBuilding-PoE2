@@ -380,6 +380,7 @@ impl Journal {
         }
         request.strategy.reset_once();
         request.exalt = Default::default();
+        request.rehearsal = None;
         item.check_ready()?;
         request.goals.validate(&item)?;
         let mut next = self.clone();
@@ -396,14 +397,10 @@ pub fn advance(
     event: &Observation,
     cancel: &Cancel,
 ) -> Result<(Report, Journal)> {
-    let fresh = super::analyze_in(
-        home,
-        &report.league,
-        &report.item,
-        &report.request,
-        cancel,
-        journal,
-    )?;
+    // A rehearsal is a one-off query. Never resample when validating an observation.
+    let mut prior = report.request.clone();
+    prior.rehearsal = None;
+    let fresh = super::analyze_in(home, &report.league, &report.item, &prior, cancel, journal)?;
     let same = fresh
         .progress
         .next

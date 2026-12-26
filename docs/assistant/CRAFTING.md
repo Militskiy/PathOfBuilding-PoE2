@@ -75,6 +75,39 @@ The hand-reviewed input table in `assistant/data/crafting/weights.json` retains 
 
 The synthetic five-affix Greatsword gives 81, 46 and 34 rows and primary denominators 59,675, 30,675 and 22,175. T1 speed has weight 100 each time. The ordinary family total is 5,300. See the worked percentages below.
 
+## Rehearse a route
+
+Open **Materials** and choose the league cache, manual values or the historical **25 Dec snapshot** for Conquerors of Wraeclast. The illustration on the boots example is a separate scenario. A manual quote takes priority for that material. The starting item is owned. Its optional opportunity value never enters consumption or the shopping limit. Enter **Replacement base** separately to value each extra copy. Prices are ex per unit. Divine conversion uses ex per Divine. Gold fees apply only to purchases and remain unknown without a fee for every purchased type.
+
+In **Rehearse**, enable risky planning, set the grade and choose **Run 10,000 paths**. The first side follows Progress. The rest use automatic sides. Choose a maximum of 1–250 currency actions, an optional five-keeper checkpoint and a seed. One compound action charges every Orb and Omen together. A fresh base after a failed opening counts separately. All paths start from the current item, remaining stock, reserves and shopping cap. Finishing, reaching the limit, running out of stock, a missing quote under a cap, an excluded material, a tie or needing a preview are distinct stops. A simulation cannot record a paid operation. Changing the plan discards the old results.
+
+The six-slot run uses an Exalted Orb at the chosen grade for the last slot. The tracker can use a Jawbone and the Well of Souls. Reveal odds, combined removals, optional fractures and Lock previews are outside the sampler. The model requires a complete ordinary weight profile and explicit family or tier goals. A numeric threshold requires a distribution within the tier, so those rehearsals are withheld. The second model appears only when a separate weight profile is available.
+
+The totals cover **all paths through stopping**, including unsuccessful attempts. Consumption counts all materials. Shopping counts only unreserved shortfalls. Missing prices leave the complete total unknown and show the priced subtotal. Stale cache quotes cannot authorize purchases under a cap. Choosing the historical scenario explicitly allows its dated prices for simulation. A spending cap covers shopping, never an assumed chance of a good result. Median and P90 through stopping use sorted indices 5,000 and 9,000 from zero as in the supplied prototype. Cost-to-success percentiles require 5,000 or 9,000 priced successes out of all 10,000 trials. A 95% Wilson interval estimates sampling variation within each model. It says nothing about errors in weights, exclusions or the game implementation.
+
+```powershell
+pob2-optimizer plan-craft --league "Conquerors of Wraeclast" --example sword82 --risk --rehearse --snapshot-prices --format markdown
+pob2-optimizer plan-craft --league "Conquerors of Wraeclast" --example sword82 --risk --rehearse --snapshot-prices --base-price 17 --budget-ex 1000
+pob2-optimizer plan-craft --league "Conquerors of Wraeclast" --example one-exalt --risk --rehearse --grade ordinary --limit 1 --snapshot-prices
+```
+
+For reproducibility the sampler uses a 32-bit linear congruential generator, initial seed 127843, multiplier 1664525 and increment 1013904223. Each model starts at the same seed. Integer cumulative weights select a row in stable order. No synthetic price or outcome is added to the league cache.
+
+| Historical scenario | Primary | Alternative |
+|---|---:|---:|
+| Perfect grade, six targets, up to 250 actions, finishes | 0 / 10,000 | 0 / 10,000 |
+| Paused for unsafe removal | 7,064 | 6,974 |
+| Paused for combined removal | 1,709 | 1,573 |
+| Reached action limit | 1,227 | 1,453 |
+| Mean extra bases | 57.9028 | 61.6967 |
+| Mean known consumption through stopping, excluding bases | 59,590.21 ex | 61,223.40 ex |
+| Hypothetical replacement at 17 ex and shopping cap 1,000 ex, mean purchases | 793.15 ex | 801.39 ex |
+| One ordinary Exalted Orb, T1 attack speed | 13 / 10,000 | 12 / 10,000 |
+
+These samples check the implementation against the supplied tables. Zero sampled completions does not establish impossibility. For a single action prefer the eligible-pool estimate over a sample frequency.
+
+Under **Plan**, expand the Essence comparison and other methods. Each choice shows its scope, constraints and any applicable prices. Under **One Exalt** or a Regal or Exalted step in **Progress**, expand the Omen comparison to inspect each combination of grade and side. One-use odds always refer to the displayed item and target. The side Omen can exclude that target or be redundant. Recheck slots and protected lines before any action.
+
 ## Original design and worked examples
 
 The following design describes the desired coverage and the original evidence. See the implementation notes above for the supported subset. Prices in examples are illustrative.

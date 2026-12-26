@@ -64,3 +64,5 @@ Guaranteed planning uses a five-step bounded search, branch replay, visible roll
 Interactive recovery is opt-in. The native Progress view uses confirmed local inputs, stop conditions, observable outcomes and undo. The CLI exposes the next operation with `plan-craft --risk`. Rehearsals have no journal entry point. The signed engine and primary account database are uninvolved in these transitions.
 
 One Exalt exposes primary, alternative and even-side-first estimates where available. Six complete profiles cover 206 catalog bases. Other ordinary pools retain eligibility and price evidence. Reveal, preview and numeric value distributions remain unverified. See [model notes](CRAFTING.md#check-one-exalted-orb).
+
+Crafting costs and rehearsal are local per league. The sampler uses the progress policy, a fixed seed and 10,000 paths per model. The six-slot comparison uses Exalted Orbs. Unknown reveal distributions and unsafe removals stop forecasts. The historical scenario and replacement price are explicit choices. Only a separate player observation can charge the ledger. See [rehearsal settings and checks](CRAFTING.md#rehearse-a-route).
