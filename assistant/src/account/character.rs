@@ -140,6 +140,7 @@ pub struct Character {
     pub(crate) inner: Value,
     pub(crate) equipment: BTreeMap<String, String>,
     pub(crate) socketed: BTreeMap<String, String>,
+    pub(crate) runes: BTreeMap<String, Vec<String>>,
     pub(crate) jewels: BTreeMap<u32, String>,
     pub(crate) augments: BTreeMap<u32, String>,
     pub(crate) nodes: BTreeSet<u32>,
@@ -383,6 +384,7 @@ impl Character {
         }
         let mut equipment = BTreeMap::new();
         let mut socketed = BTreeMap::new();
+        let mut runes = BTreeMap::new();
         let mut augments = BTreeMap::new();
         let mut jewels = BTreeMap::new();
         let mut ids = BTreeSet::new();
@@ -415,24 +417,66 @@ impl Character {
                 .flatten()
                 .map(|s| s["type"] == "jewel")
                 .collect();
+            let mut inserts = Vec::new();
             for gem in item
                 .get_mut("socketedItems")
                 .and_then(Value::as_array_mut)
                 .into_iter()
                 .flatten()
             {
-                let pos = number(gem, "socket").map_err(&at)? as usize;
-                if pos >= sockets.len() || !used.insert(pos) {
+                // ImportSocketedItems consumes runes in response order. Only
+                // jewels require a position to identify the destination slot.
+                let base =
+                    field(gem, "baseType").map_err(|_| at(invalid("socketedItems.baseType")))?;
+                let position = gem
+                    .get("socket")
+                    .map(|_| number(gem, "socket"))
+                    .transpose()
+                    .map_err(|_| at(invalid("socketedItems.socket")))?
+                    .map(|n| n as usize);
+                if position.is_some_and(|p| p >= sockets.len() || !used.insert(p)) {
                     return Err(at(invalid("socketedItems.socket")));
                 }
-                if sockets[pos] {
+                if let Some(pos) = position.filter(|&p| sockets[p]) {
                     let socket = sockets[..=pos].iter().filter(|v| **v).count();
                     let id = gear_id(gem).map_err(|_| at(invalid("socketedItems.jewel")))?;
                     if !ids.insert(id.clone()) {
                         return Err(at(invalid("socketedItems.id")));
                     }
                     socketed.insert(format!("{name} Jewel Socket {socket}"), id);
+                } else {
+                    if matches!(base, "Diamond" | "Emerald" | "Ruby" | "Sapphire") {
+                        return Err(at(invalid("socketedItems.jewel.socket")));
+                    }
+                    inserts.push(base.to_owned());
                 }
+            }
+            let declared = sockets.iter().filter(|v| !**v).count();
+            if inserts.len() > declared {
+                // Some responses list fewer sockets than actual inserts, even [].
+                // Explicit positions were checked above. A missing rune slot
+                // can only be appended if every jewel position is accounted for.
+                if sockets
+                    .iter()
+                    .enumerate()
+                    .any(|(i, jewel)| *jewel && !used.contains(&i))
+                {
+                    return Err(at(invalid("sockets.capacity")));
+                }
+                let slots = item
+                    .as_object_mut()
+                    .unwrap()
+                    .entry("sockets")
+                    .or_insert(json!([]))
+                    .as_array_mut()
+                    .ok_or_else(|| at(invalid("sockets")))?;
+                slots.resize(
+                    slots.len() + inserts.len() - declared,
+                    json!({"type":"rune"}),
+                );
+            }
+            if !inserts.is_empty() {
+                runes.insert(name, inserts);
             }
         }
         let mut tree_jewels = object_list(raw, "jewels", 256)?.to_vec();
@@ -515,6 +559,7 @@ impl Character {
             inner,
             equipment,
             socketed,
+            runes,
             jewels,
             augments,
             nodes,

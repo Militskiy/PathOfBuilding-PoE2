@@ -128,8 +128,10 @@ function importCharacter(xml, character)
 	for _, list in pairs(character.passives.specialisations) do
 		for _, id in ipairs(list) do
 			local node = build.spec.allocNodes[id]
+			-- Master at Arms has specialisations only available to a weapon set.
+			local exclusive = node and node.isOnlyWeaponSet and node.ascendancyName == build.spec.curAscendClassName
 			assert(node and node.type ~= "ClassStart" and node.type ~= "AscendClassStart"
-				and not node.ascendancyName, "Invalid weapon-set passive")
+				and (not node.ascendancyName or exclusive), "Invalid weapon-set passive")
 			expected[id] = true
 		end
 	end

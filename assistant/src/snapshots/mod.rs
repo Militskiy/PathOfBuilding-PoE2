@@ -332,6 +332,32 @@ pub fn local(
         None,
     )
 }
+/// Read-only details for a character whose saved tree loses allocations.
+/// This type deliberately has neither build XML nor a path to commit.
+#[derive(Clone)]
+pub struct TreeGap {
+    pub missing: usize,
+    pub total: usize,
+    pub level: u32,
+    pub class: String,
+    pub items: Vec<String>,
+    pub skills: Vec<String>,
+}
+impl std::fmt::Display for TreeGap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "PoB2 skipped passive allocations ({} of {}). Check for a passive reset in game or update the calculator. Your saved build was kept.",
+            self.missing, self.total
+        )
+    }
+}
+impl std::fmt::Debug for TreeGap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+impl std::error::Error for TreeGap {}
 pub fn synthetic(
     member: &Member,
     envelope: serde_json::Value,

@@ -457,14 +457,18 @@ impl Account {
     ) -> Result<(String, serde_json::Value)> {
         let epoch = self.generation();
         let mut active = lock(&self.session)?;
+        // A saved build from a different subject must not unlink the user's
+        // current login or send an authenticated request for the old name.
+        if let (Some(account), Some(session)) = (expected, active.as_ref())
+            && account != session.account
+        {
+            return Err(Failure::Identity);
+        }
         let mut current = active.take().ok_or(Failure::Unlinked)?;
         if epoch != current.epoch || self.generation() != epoch {
             return Err(Failure::Cancelled);
         }
         let result = (|| {
-            if expected.is_some_and(|s| s != current.account) {
-                return Err(Failure::Identity);
-            }
             let saved = self.vault.as_ref().filter(|_| current.saved);
             if at >= current.expires - 10 {
                 let _renewal = saved.map(vault::Vault::renewal).transpose()?;

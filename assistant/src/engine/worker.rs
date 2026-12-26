@@ -62,25 +62,82 @@ pub fn serve(path: &Path) -> Result<()> {
             // Lua diagnostics may include character names or item text.
             Err(error) => {
                 vm = None;
-                // Return only fixed descriptions for known bridge assertions.
-                // Keep both the Lua trace and any unrecognized message private.
-                let message = match error.downcast_ref::<mlua::Error>() {
-                    Some(mlua::Error::RuntimeError(text))
-                        if text
-                            .lines()
-                            .next()
-                            .is_some_and(|s| s.ends_with("Missing active gem level")) =>
-                    {
-                        "Missing skill level. PoB2 could not match the skill to a weapon attack or equipped item. Your saved build was kept."
-                    }
-                    _ => "PoB2 could not process this build. Check the engine revision and input.",
-                };
-                Response::Failed(message.into())
+                Response::Failed(safe_issue(&error).into())
             }
         };
         write_packet(&mut stdout, &response)?;
     }
     Ok(())
+}
+
+// Lua errors may contain private strings. Return fixed phrases only.
+fn safe_issue(error: &anyhow::Error) -> &'static str {
+    let source = error.downcast_ref::<mlua::Error>();
+    let text = match source {
+        Some(mlua::Error::RuntimeError(text)) => text.as_str(),
+        _ => "",
+    };
+    let first = text.lines().next().unwrap_or_default();
+    for (condition, description) in [
+        (
+            "Missing active gem level",
+            "Missing skill level. PoB2 could not match the skill to a weapon attack or equipped item. Your saved build was kept.",
+        ),
+        (
+            "Required item was skipped",
+            "A required item was skipped by PoB2. Check the installed calculator version.",
+        ),
+        (
+            "Jewel was skipped",
+            "A jewel was skipped by PoB2. Check the installed calculator version.",
+        ),
+        (
+            "Rune was skipped",
+            "A rune was skipped by PoB2. Check the installed calculator version.",
+        ),
+        (
+            "Invalid weapon-set passive",
+            "A weapon-set passive could not be verified on this tree.",
+        ),
+        (
+            "Unexpected retained passive",
+            "Unexpected retained passive after import. Previous build kept.",
+        ),
+        (
+            "Unrecognised gems",
+            "Unrecognised gems. Check the calculator and gem versions.",
+        ),
+        (
+            "The imported build needs review",
+            "PoB2 build review is required. Previous build kept.",
+        ),
+    ] {
+        if first.ends_with(condition) {
+            return description;
+        }
+    }
+    if error.to_string() == "Tree version lacks a passive" {
+        return "This tree version lacks a passive allocated on the character. Check for a passive reset in game or update the calculator. Your saved build was kept.";
+    }
+    if text.contains("ImportItem") {
+        return "PoB2 Lua item import stopped. Check the calculator version.";
+    }
+    if text.contains("ImportSkill") {
+        return "PoB2 Lua gem import stopped. Check the calculator version.";
+    }
+    if text.contains("ImportPassive") {
+        return "PoB2 Lua tree import stopped. Check the calculator version.";
+    }
+    if text.contains("importCharacter") || first.contains("ImportTab.lua") {
+        return "PoB2 Lua import stopped. Check the calculator version.";
+    }
+    if text.contains("calculate") || first.contains("Calc") {
+        return "PoB2 Lua calculation stopped. Check the calculator version.";
+    }
+    if source.is_none() {
+        return "PoB2 XML validation or calculation stopped. Check the calculator version.";
+    }
+    "PoB2 could not process this build. Check the engine revision and input."
 }
 
 const TIMEOUT: Duration = Duration::from_secs(60);

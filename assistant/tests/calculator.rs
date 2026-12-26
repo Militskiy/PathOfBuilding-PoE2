@@ -55,6 +55,18 @@ fn character_classes(worker: &mut Worker) -> Result<()> {
             Some(id)
         );
     }
+    // A Master at Arms specialisation is a legal weapon-only ascendancy passive.
+    let mut mastery = data.clone();
+    mastery["class"] = json!("Duelist1");
+    mastery["passives"]["specialisations"] = json!({"set1":[8478]});
+    let duelist = Member::parse(&hash("test-account"), &mastery)?;
+    let granted = snapshots::synthetic(&duelist, json!({"character":mastery}), None, worker)?;
+    let doc = build::parse(&granted.body.xml)?;
+    let set = build::active_tree(&doc)?.get_child("WeaponSet1").unwrap();
+    assert_eq!(build::attr(set, "nodes"), Some("8478"));
+    mastery["class"] = json!("Monk1");
+    let other = Member::parse(&hash("test-account"), &mastery)?;
+    assert!(snapshots::synthetic(&other, json!({"character":mastery}), None, worker).is_err());
     data["passives"]
         .as_object_mut()
         .unwrap()
@@ -83,6 +95,28 @@ fn character_classes(worker: &mut Worker) -> Result<()> {
     });
     data["skills"] = json!([{"typeLine":"Mace Strike"}]);
     let default = snapshots::synthetic(&member, json!({"character":data}), None, worker)?;
+    let mut reported = data.clone();
+    reported["skills"][0]["properties"] = json!([{"name":"Level","values":[["1",0]]}]);
+    let calculated = snapshots::synthetic(&member, json!({"character":reported}), None, worker)?;
+    assert!(
+        calculated
+            .body
+            .warnings
+            .iter()
+            .any(|w| w.contains("default attack level"))
+    );
+    assert_eq!(
+        Layout::from_xml(&calculated.body.xml)?
+            .main_skill()
+            .unwrap()
+            .level,
+        12
+    );
+    let mut swap = data.clone();
+    swap["equipment"][0]["inventoryId"] = json!("Weapon2");
+    let other = snapshots::synthetic(&member, json!({"character":swap}), None, worker)?;
+    assert_eq!(Layout::from_xml(&other.body.xml)?.weapon_set, 2);
+    assert_eq!(other.body.totals.as_ref().unwrap().weapon_set, 2);
     let doc = build::parse(&default.body.xml)?;
     let active = build::active(
         doc.get_child("Skills").unwrap(),
@@ -166,6 +200,51 @@ fn sync(worker: &mut Worker, pack: &Path) -> Result<()> {
     let mut data: Value = serde_json::from_str(include_str!("../fixtures/complete.json"))?;
     let member = Member::parse(&hash("test-account"), &data)?;
     let name = &member.name;
+    let mut runed = data.clone();
+    runed["equipment"].as_array_mut().unwrap().push(json!({
+        "inventoryId":"Boots","frameTypeId":"Normal","name":"","id":"12".repeat(32),
+        "identified":true,"ilvl":38,"baseType":"Rough Greaves","typeLine":"Rough Greaves",
+        "sockets":[{"group":0,"type":"rune"}],
+        "socketedItems":[{"baseType":"Desert Rune","typeLine":"Desert Rune"}],
+        "runeMods":["+14% to Fire Resistance"]
+    }));
+    let with_rune = snapshots::synthetic(&member, json!({"character":runed}), None, worker)?;
+    assert!(Layout::from_xml(&with_rune.body.xml)?.gear["Boots"].contains("Rune: Desert Rune"));
+    let mut unlisted = runed.clone();
+    unlisted["equipment"][3]
+        .as_object_mut()
+        .unwrap()
+        .remove("sockets");
+    let from_inserts = snapshots::synthetic(&member, json!({"character":unlisted}), None, worker)?;
+    assert!(Layout::from_xml(&from_inserts.body.xml)?.gear["Boots"].contains("Rune: Desert Rune"));
+    unlisted["equipment"][3]["sockets"] = json!([]);
+    let empty = snapshots::synthetic(&member, json!({"character":unlisted}), None, worker)?;
+    assert!(Layout::from_xml(&empty.body.xml)?.gear["Boots"].contains("Rune: Desert Rune"));
+    unlisted["equipment"][3]["socketedItems"][0]["baseType"] = json!("Ruby");
+    assert!(snapshots::synthetic(&member, json!({"character":unlisted}), None, worker).is_err());
+    let mut doubled = runed.clone();
+    let body = &mut doubled["equipment"][3];
+    body["inventoryId"] = json!("BodyArmour");
+    body["typeLine"] = json!("Fur Plate");
+    body["baseType"] = json!("Fur Plate");
+    body["socketedItems"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"baseType":"Desert Rune","typeLine":"Desert Rune"}));
+    body["runeMods"] = json!(["+28% to Fire Resistance"]);
+    let both = snapshots::synthetic(&member, json!({"character":doubled}), None, worker)?;
+    assert_eq!(
+        Layout::from_xml(&both.body.xml)?.gear["Body Armour"]
+            .matches("Rune: Desert Rune")
+            .count(),
+        2
+    );
+    doubled["equipment"][3]["sockets"][0]["type"] = json!("jewel");
+    assert!(snapshots::synthetic(&member, json!({"character":doubled}), None, worker).is_err());
+    for socket in [json!(null), json!(1), json!(-1)] {
+        runed["equipment"][3]["socketedItems"][0]["socket"] = socket;
+        assert!(snapshots::synthetic(&member, json!({"character":runed}), None, worker).is_err());
+    }
     let preview = snapshots::synthetic(&member, json!({"character":data}), None, worker)?;
     assert!(snapshots::list(&db, "Practice")?.is_empty());
     preview_revision(pack, &preview)?;
@@ -273,6 +352,18 @@ fn sync(worker: &mut Worker, pack: &Path) -> Result<()> {
             snapshots::synthetic(&member, json!({"character":bad}), Some(&saved), worker).is_err()
         );
     }
+    let mut detached = data.clone();
+    detached["passives"]["hashes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(999999));
+    let refused =
+        snapshots::synthetic(&member, json!({"character":detached}), Some(&saved), worker)
+            .expect_err("Never store a partial tree as a complete snapshot");
+    let gap = refused.downcast_ref::<snapshots::TreeGap>().unwrap();
+    assert_eq!(gap.missing, 1);
+    assert!(!gap.items.is_empty() && !gap.skills.is_empty());
+    assert!(!format!("{refused:?}").contains(&member.name));
     let mut invalid = data.clone();
     invalid["passives"]["specialisations"]["set2"] = json!([999999]);
     assert!(

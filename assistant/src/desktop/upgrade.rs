@@ -23,6 +23,7 @@ pub(super) struct Form {
     pub(super) estimates: bool,
     pub(super) roster: Option<Roster>,
     pub(super) preview: Option<Arc<Review>>,
+    read_only: Option<snapshots::TreeGap>,
     pub(super) dialog: bool,
     pub(super) details: bool,
     cancel: Cancel,
@@ -40,6 +41,7 @@ impl Form {
         self.dialog = false;
         self.details = false;
         self.preview = None;
+        self.read_only = None;
         self.compared.clear()
     }
     pub(super) fn reset_league(&mut self) {
@@ -113,6 +115,7 @@ pub(super) enum Answer {
     Ready(Vec<Summary>, Arc<Account>),
     Roster(Roster),
     Imported(Arc<Review>),
+    TreeGap(snapshots::TreeGap),
     Updated(Summary, String, Vec<Summary>),
     Results(Table, Vec<i64>),
 }
@@ -162,10 +165,17 @@ impl Assistant {
             }
             Answer::Roster(roster) => {
                 self.upgrade.roster = Some(roster);
+                self.upgrade.read_only = None;
                 self.upgrade.preview = None;
                 self.upgrade.dialog = true;
             }
+            Answer::TreeGap(gap) => {
+                self.upgrade.preview = None;
+                self.upgrade.read_only = Some(gap);
+                self.upgrade.dialog = true;
+            }
             Answer::Imported(p) => {
+                self.upgrade.read_only = None;
                 self.upgrade.preview = Some(p);
                 self.upgrade.dialog = true;
             }
@@ -283,10 +293,15 @@ impl Assistant {
         let runtime = self.upgrade.engine.clone();
         self.job(ctx, move |home| {
             let old = snapshots::get(&storage::open(&home, false)?, &member.league, &member.name)?;
-            let proposal = runtime.run(&home, |worker| {
+            match runtime.run(&home, |worker| {
                 snapshots::download(&account, &member, old.as_ref(), worker)
-            })?;
-            reply(Answer::Imported(Review::prepare(proposal)?))
+            }) {
+                Ok(proposal) => reply(Answer::Imported(Review::prepare(proposal)?)),
+                Err(error) => match error.downcast::<snapshots::TreeGap>() {
+                    Ok(gap) => reply(Answer::TreeGap(gap)),
+                    Err(error) => Err(error),
+                },
+            }
         })
     }
     fn save_preview(&mut self, ctx: &Context) {
@@ -642,7 +657,9 @@ impl Assistant {
             .account
             .as_ref()
             .and_then(|a| a.credential_problem());
-        let title = if self.upgrade.preview.is_some() {
+        let title = if self.upgrade.read_only.is_some() {
+            "Character details · Read only"
+        } else if self.upgrade.preview.is_some() {
             "Review this snapshot"
         } else if linked || self.upgrade.roster.is_some() {
             "Choose a PoE2 character"
@@ -656,7 +673,16 @@ impl Assistant {
             Some(if self.busy { "Cancel" } else { "Close" }),
             |ui| {
                 ui.spacing_mut().item_spacing = vec2(10., 10.);
-                if let Some(review) = &self.upgrade.preview {
+                if let Some(gap) = &self.upgrade.read_only {
+                    ui.strong(format!("{} · Level {}", gap.class, gap.level));
+                    ui.colored_label(AMBER, gap.to_string());
+                    ui.label("The following details come from GGG. Saving and comparisons are disabled for this preview.");
+                    ui.strong(format!("Equipment · {}", gap.items.len()));
+                    ui.label(gap.items.join(" · "));
+                    ui.strong(format!("Skills · {}", gap.skills.len()));
+                    ui.label(gap.skills.join(" · "));
+                    back = ui.button("Back").clicked();
+                } else if let Some(review) = &self.upgrade.preview {
                     review.display(ui);
                     ui.horizontal(|ui| {
                         back = ui.add_enabled(!self.busy, Button::new("Back")).clicked();
@@ -703,7 +729,7 @@ impl Assistant {
                 if let Some(issue) = &problem {
                     ui.colored_label(AMBER, issue.to_string());
                 }
-                if self.upgrade.preview.is_none() && !linked {
+                if self.upgrade.preview.is_none() && self.upgrade.read_only.is_none() && !linked {
                     ui.separator();
                     demo = ui
                         .add_enabled(!self.busy, Button::new("Preview offline sample"))
@@ -731,6 +757,7 @@ impl Assistant {
             }
             self.upgrade.cancel();
             self.upgrade.preview = None;
+            self.upgrade.read_only = None;
             self.upgrade.dialog = false;
             self.invalidate();
             if sign_out {
@@ -743,6 +770,7 @@ impl Assistant {
             }
         } else if back {
             self.upgrade.preview = None;
+            self.upgrade.read_only = None;
             self.notice = None
         } else if demo {
             let engine = self.upgrade.engine.clone();

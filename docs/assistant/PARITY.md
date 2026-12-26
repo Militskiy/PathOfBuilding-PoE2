@@ -18,7 +18,7 @@ The reference evidence column names the inspected working source or synthetic te
 | loot-prices | loot_prices, valuation | src/price | spread, stale, overlap, standout, scopes | Verified M2, M4 | — |
 | gear-check, simulate | simulation, test_loadout | gear | calculator, characters | Verified M3 | unsupported modifiers flagged |
 | character-list, characters | roster, desktop | account and snapshots | cross-league and roster-only tests | Verified M3 | local summaries by default |
-| account-session, character-sync | account, account_session, test_character_import | account and snapshots | synthetic PKCE, Windows credential round trip, restart, numbered ascendancies, desktop sync and signed calculator | Verified M3, M6, 0.1.1 | live account excluded from automated tests, Squire data refused |
+| account-session, character-sync | account, account_session, test_character_import | account and snapshots | synthetic PKCE, Windows credential round trip, restart, numbered ascendancies, rune verification, weapon-only passives, swap attacks, read-only tree mismatch and signed calculator | Verified M3, M6, 0.1.1, 0.1.2 | separate opt-in live diagnostic, Squire data refused |
 | character-page | roster | snapshots/bookmark | console, migration | Verified M5 | local validated shortcut only |
 | Desktop response listener, log watcher, follow, sync-received | pob_handoff, pob_window, build_sync | account | no background login | Superseded | preserved local data |
 | builds | saved_builds | cli/characters | console | Verified M5 | explicit folder or assistant imports only |

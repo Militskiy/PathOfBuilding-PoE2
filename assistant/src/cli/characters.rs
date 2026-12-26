@@ -45,9 +45,111 @@ pub struct Session {
     /// Start a temporary system-browser sign-in for a roster only.
     #[arg(long)]
     pub authorize: bool,
+    /// Use the saved desktop login to check the first N previews. Never save or print character data.
+    #[arg(long, conflicts_with = "authorize", value_parser = clap::value_parser!(u8).range(1..=5))]
+    pub check_previews: Option<u8>,
 }
 impl Session {
     pub fn call(self, home: &Path) -> Result<String> {
+        if let Some(count) = self.check_previews {
+            let account = Account::desktop(home);
+            if let Some(issue) = account.credential_problem() {
+                return Err(issue.into());
+            }
+            ensure!(account.remembered(), "Sign in from Upgrade Check first.");
+            let roster = account.roster()?;
+            let runtime = Runtime::default();
+            let mut checks = vec![];
+            for (index, member) in roster.members.iter().take(usize::from(count)).enumerate() {
+                let started = std::time::Instant::now();
+                let result = runtime.run(home, |worker| {
+                    snapshots::download(&account, member, None, worker)
+                });
+                let ms = started.elapsed().as_millis();
+                match result {
+                    Ok(_) => checks.push(json!({"position":index+1,"preview":true,"ms":ms})),
+                    Err(error) => {
+                        if error.is::<snapshots::TreeGap>() {
+                            checks.push(json!({"position":index+1,"preview":false,"read_only":true,"ms":ms,"reason":"Passive allocations missing in the calculator tree."}));
+                            continue;
+                        }
+                        let failure = error.downcast_ref::<crate::account::Failure>();
+                        let stop = failure.is_some_and(|f| {
+                            !matches!(
+                                f,
+                                crate::account::Failure::CharacterField { .. }
+                                    | crate::account::Failure::UnsupportedSquire
+                            )
+                        });
+                        // A Lua error or a parser diagnostic can contain private text.
+                        // Report only a recognized category, never its original contents.
+                        let reason = failure.map(|f| f.to_string()).unwrap_or_else(|| {
+                            let detail = error.to_string().to_ascii_lowercase();
+                            [
+                                "skill group name",
+                                "skill group size",
+                                "skill group support identity",
+                                "skill group level",
+                                "skill group quality",
+                                "skill group extra",
+                                "skill group item level",
+                                "skill group passive level",
+                                "skill group generated level",
+                                "skill group corrupt level",
+                                "skill group base level",
+                                "skill group active level",
+                                "skill group active quality",
+                                "skill group order",
+                                "equipment rune",
+                                "specialised passives",
+                                "selected weapon set mismatch",
+                                "invalid calculated output",
+                                "required item",
+                                "unexpected retained passive",
+                                "weapon-set passive",
+                                "unrecognised gems",
+                                "tree version lacks a passive",
+                                "pob2 build review",
+                                "rune was skipped",
+                                "lua item import",
+                                "lua gem import",
+                                "lua tree import",
+                                "lua calculation",
+                                "lua import",
+                                "xml validation",
+                                "weapon set",
+                                "jewel",
+                                "skill group",
+                                "skill level",
+                                "selected skill",
+                                "skipped passive allocations",
+                                "unallocated passive",
+                                "missing passive override",
+                                "unsupported passive choice",
+                                "passive",
+                                "quest",
+                                "class or level",
+                                "equipped item",
+                                "calculation changed",
+                                "could not process",
+                                "rune slots",
+                            ]
+                            .into_iter()
+                            .find(|k| detail.contains(k))
+                            .map(|k| format!("PoB2 verification failed ({k})."))
+                            .unwrap_or_else(|| "PoB2 could not verify the imported build.".into())
+                        });
+                        checks.push(
+                            json!({"position":index+1,"preview":false,"ms":ms,"reason":reason}),
+                        );
+                        if stop {
+                            break;
+                        }
+                    }
+                }
+            }
+            return json_text(&json!({"checks": checks,"saved":false}));
+        }
         let account = Account::local(home);
         if self.authorize {
             let list = account.link(&Cancel::default())?;

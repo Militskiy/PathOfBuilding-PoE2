@@ -1,6 +1,6 @@
 # Windows package and recovery
 
-PoE2 Assistant 0.1.1 is a **private Windows x64 development build** of [the PoB2 fork](https://github.com/Militskiy/PathOfBuilding-PoE2). This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+PoE2 Assistant 0.1.2 is a **private Windows x64 development build** of [the PoB2 fork](https://github.com/Militskiy/PathOfBuilding-PoE2). This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 ## Start here
 
@@ -92,7 +92,7 @@ Use an unused extraction path outside the checkout. The harness authenticates th
 
 ```powershell
 $test = @{
-    Archive = "$out\PoE2-Assistant-0.1.1-windows-x64.zip"
+    Archive = "$out\PoE2-Assistant-0.1.2-windows-x64.zip"
     EnginePublicKey = "$keys\public.hex"
     ReleasePublicKey = "$releases\public.hex"
     ExtractTo = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
@@ -100,7 +100,7 @@ $test = @{
 ./assistant/scripts/Test-Portable.ps1 @test -Window
 ```
 
-For the full update trial first make the 0.27.0 and 0.28.0 packs in the [engine instructions](BUILD.md#engine-builds-and-tests) with these same keys. The following builds a disposable 0.1.2 fixture from **committed** 0.1.1 sources and the checkout’s original license. Select only the assistant tree so Git does not request unrelated blobs from a partial clone. It changes only the exported copy and lets Cargo update its lockfile. Both packages remain private test materials.
+For the full update trial first make the 0.27.0 and 0.28.0 packs in the [engine instructions](BUILD.md#engine-builds-and-tests) with these same keys. The following builds a disposable 0.1.3 fixture from **committed** 0.1.2 sources and the checkout’s original license. Select only the assistant tree so Git does not request unrelated blobs from a partial clone. It changes only the exported copy and lets Cargo update its lockfile. Both packages remain private test materials.
 
 ```powershell
 $scratch = Join-Path $env:TEMP ("p2-candidate-" + [guid]::NewGuid().ToString('N'))
@@ -113,8 +113,8 @@ Expand-Archive -LiteralPath "$scratch\source.zip" -DestinationPath $source
 Copy-Item -LiteralPath LICENSE.md -Destination $source
 $toml = Join-Path $source 'assistant\Cargo.toml'
 $text = [IO.File]::ReadAllText($toml)
-if (!$text.Contains('version = "0.1.1"')) { throw 'Choose the next application version' }
-[IO.File]::WriteAllText($toml, $text.Replace('version = "0.1.1"','version = "0.1.2"'))
+if (!$text.Contains('version = "0.1.2"')) { throw 'Choose the next application version' }
+[IO.File]::WriteAllText($toml, $text.Replace('version = "0.1.2"','version = "0.1.3"'))
 Push-Location -LiteralPath $source
 try {
     cargo metadata --manifest-path assistant/Cargo.toml --offline --format-version 1 --filter-platform x86_64-pc-windows-gnu | Out-Null
@@ -128,7 +128,7 @@ try {
         Offline = $true
     }
     ./assistant/scripts/New-Portable.ps1 @build
-    Expand-Archive -LiteralPath "$scratch\out\PoE2-Assistant-0.1.2-windows-x64.zip" -DestinationPath $candidate
+    Expand-Archive -LiteralPath "$scratch\out\PoE2-Assistant-0.1.3-windows-x64.zip" -DestinationPath $candidate
 } finally {
     Pop-Location
 }

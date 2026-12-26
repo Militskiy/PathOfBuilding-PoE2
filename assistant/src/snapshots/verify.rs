@@ -35,7 +35,8 @@ fn property(gem: &Value, key: &str) -> Option<u32> {
     let value = |i: usize| props.get(i)?.get("values")?.get(0)?.get(0)?.as_str();
     let mut line = value(index)?;
     if key == "Level"
-        && let Some(next) = value(index + 1).filter(|s| s.contains(" from Gem"))
+        && let Some(next) = value(index + 1)
+            .filter(|s| s.contains(" Level from Gem") || s.contains(" Levels from Gem"))
     {
         line = next
     }
@@ -44,7 +45,7 @@ fn property(gem: &Value, key: &str) -> Option<u32> {
         .parse()
         .ok()
 }
-fn same_gem(raw: &Value, e: &Element) -> bool {
+fn same_gem(raw: &Value, e: &Element, grant: bool) -> bool {
     let Some(name) = attr(e, "nameSpec") else {
         return false;
     };
@@ -55,17 +56,113 @@ fn same_gem(raw: &Value, e: &Element) -> bool {
         && [("Level", "level"), ("Quality", "quality")]
             .iter()
             .all(|(label, key)| {
+                if grant && *label == "Level" {
+                    return attr(e, key)
+                        .and_then(|v| v.parse::<u32>().ok())
+                        .is_some_and(|v| (1..=100).contains(&v));
+                }
                 property(raw, label).is_none_or(|value| {
                     attr(e, key).and_then(|v| v.parse::<u32>().ok()) == Some(value)
                 })
             })
 }
-fn check_skills(root: &Element, character: &Character) -> Result<()> {
+fn skill_mismatch(groups: &[&Element], expected: &[&Value]) -> &'static str {
+    let identity = |raw: &Value, gem: &Element| {
+        raw["typeLine"]
+            .as_str()
+            .zip(attr(gem, "nameSpec"))
+            .is_some_and(|(a, b)| same_name(&clean(a), b))
+    };
+    let mut why = "Skill group name was not recognised.";
+    for group in groups {
+        let gems = children(group, "Gem").collect::<Vec<_>>();
+        let Some(main) = gems.first().filter(|v| identity(expected[0], v)) else {
+            continue;
+        };
+        if gems.len() != expected.len() {
+            why = "Skill group size changed during import.";
+            continue;
+        }
+        let mismatch = |raw: &Value, gem: &Element, key: &str, label: &str| {
+            property(raw, label)
+                .is_some_and(|v| attr(gem, key).and_then(|a| a.parse::<u32>().ok()) != Some(v))
+        };
+        if mismatch(expected[0], main, "level", "Level") {
+            return match attr(group, "source") {
+                Some(s) if s.starts_with("Item:") => {
+                    "Skill group item level disagrees with the grant."
+                }
+                Some(s) if s.starts_with("Tree:") => {
+                    "Skill group passive level disagrees with the grant."
+                }
+                Some(_) => "Skill group generated level changed during import.",
+                None if expected[0]["corrupted"] == true => {
+                    "Skill group corrupt level changed during import."
+                }
+                None if expected[0]["properties"].as_array().is_some_and(|p| {
+                    p.iter().any(|i| {
+                        i["values"][0][0]
+                            .as_str()
+                            .is_some_and(|s| s.contains(" from Gem"))
+                    })
+                }) =>
+                {
+                    "Skill group base level changed during import."
+                }
+                None => "Skill group active level changed during import.",
+            };
+        }
+        if mismatch(expected[0], main, "quality", "Quality") {
+            return "Skill group active quality changed during import.";
+        }
+        for (raw, saved) in expected.iter().zip(gems.iter()).skip(1) {
+            if !identity(raw, saved) {
+                return if gems.iter().any(|g| same_gem(raw, g, false)) {
+                    "Skill group order changed during import."
+                } else {
+                    "Skill group support identity changed during import."
+                };
+            }
+            if mismatch(raw, saved, "level", "Level") {
+                return "Skill group level changed on a support.";
+            }
+            if mismatch(raw, saved, "quality", "Quality") {
+                return "Skill group quality changed on a support.";
+            }
+        }
+    }
+    why
+}
+fn check_skills(root: &Element, character: &Character, warnings: &mut Vec<String>) -> Result<()> {
     let set = active(
         root.get_child("Skills").unwrap(),
         "SkillSet",
         "activeSkillSet",
     )?;
+    let equipment = active(
+        root.get_child("Items").context("Missing equipment")?,
+        "ItemSet",
+        "activeItemSet",
+    )?;
+    let allocated = nodes(build::active_tree(root)?)?;
+    let grant = |group: &Element| match attr(group, "source") {
+        Some("Default Attack") => attr(group, "slot").is_some(),
+        Some(source) if source.starts_with("Item:") => source
+            .strip_prefix("Item:")
+            .and_then(|suffix| suffix.split_once(':'))
+            .is_some_and(|(id, _)| {
+                id != "0"
+                    && children(equipment, "Slot").any(|entry| {
+                        attr(entry, "itemId") == Some(id)
+                            && attr(entry, "name") == attr(group, "slot")
+                    })
+            }),
+        Some(source) => source
+            .strip_prefix("Tree:")
+            .and_then(|n| n.parse::<u32>().ok())
+            .is_some_and(|id| allocated.contains(&id)),
+        None => false,
+    };
     let mut groups = children(set, "Skill").collect::<Vec<_>>();
     for skill in character.inner["skills"]
         .as_array()
@@ -74,22 +171,37 @@ fn check_skills(root: &Element, character: &Character) -> Result<()> {
         let expected = std::iter::once(skill)
             .chain(skill["socketedItems"].as_array().into_iter().flatten())
             .collect::<Vec<_>>();
-        let i = groups
-            .iter()
-            .position(|group| {
+        // CalcSetup derives the level of generated attacks from the character
+        // and weapon pair. Match literal gems first and never relax a support.
+        let find = |derived: bool| {
+            groups.iter().position(|group| {
+                let granted = grant(group);
                 let gems = children(group, "Gem").collect::<Vec<_>>();
                 gems.len() == expected.len()
                     && gems
                         .iter()
                         .zip(&expected)
-                        .all(|(saved, raw)| same_gem(raw, saved))
+                        .enumerate()
+                        .all(|(i, (saved, raw))| same_gem(raw, saved, derived && granted && i == 0))
             })
-            .context("PoB2 skipped or altered a skill group, support or gem level")?;
-        groups.remove(i);
+        };
+        let index = if let Some(i) = find(false) {
+            i
+        } else {
+            let i = find(true).with_context(|| skill_mismatch(&groups, &expected))?;
+            let grant = if attr(groups[i], "source") == Some("Default Attack") {
+                "default attack"
+            } else {
+                "granted skill"
+            };
+            warnings.push(format!("PoB2 calculated a different {grant} level. Review that skill before comparing damage."));
+            i
+        };
+        groups.remove(index);
     }
     ensure!(
         groups.iter().all(|g| attr(g, "source").is_some()),
-        "An old skill group remained after import"
+        "Skill group extra. An old skill group remained after import."
     );
     Ok(())
 }
@@ -109,9 +221,39 @@ fn check_tree(doc: &Element, ch: &Character) -> Result<()> {
     let spec = build::active_tree(doc)?;
     let saved = nodes(spec)?;
     ensure!(
-        attr(spec, "treeVersion").is_some() && ch.nodes.is_subset(&saved),
-        "PoB2 skipped passive allocations"
+        attr(spec, "treeVersion").is_some(),
+        "PoB2 omitted the passive tree version"
     );
+    if !ch.nodes.is_subset(&saved) {
+        let labels = |key: &str| {
+            ch.inner[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|item| {
+                    item["typeLine"]
+                        .as_str()
+                        .or_else(|| item["baseType"].as_str())
+                })
+                .map(|s| {
+                    clean(s)
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(96)
+                        .collect::<String>()
+                })
+                .collect()
+        };
+        return Err(super::TreeGap {
+            missing: ch.nodes.difference(&saved).count(),
+            total: ch.nodes.len(),
+            level: ch.member.level,
+            class: ch.member.class.clone(),
+            items: labels("equipment"),
+            skills: labels("skills"),
+        }
+        .into());
+    }
     for i in 1..=3 {
         let expected = ch.sets.get(&i).cloned().unwrap_or_default();
         let actual = spec
@@ -121,7 +263,7 @@ fn check_tree(doc: &Element, ch: &Character) -> Result<()> {
             .unwrap_or_default();
         ensure!(
             actual == expected && expected.is_subset(&saved),
-            "Weapon set passives failed verification"
+            "Specialised passives failed verification"
         );
     }
     let item_map = build::item_map(doc)?;
@@ -242,6 +384,20 @@ pub fn imported(
             "An equipped item was skipped or is in the wrong slot"
         );
     }
+    for (name, expected) in &ch.runes {
+        let saved = layout
+            .gear
+            .get(name)
+            .context("Missing equipment with runes")?;
+        let actual = saved
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("Rune: "))
+            .filter(|value| *value != "None");
+        ensure!(
+            actual.eq(expected.iter().map(String::as_str)),
+            "PoB2 skipped or changed an equipment rune. Your saved build was kept."
+        );
+    }
     let set = active(doc.get_child("Items").unwrap(), "ItemSet", "activeItemSet")?;
     let actual = children(set, "RuneSlot")
         .enumerate()
@@ -253,13 +409,15 @@ pub fn imported(
         .collect::<BTreeMap<_, _>>();
     ensure!(actual == ch.augments, "One or more rune slots changed");
     check_tree(&doc, ch)?;
-    check_skills(&doc, ch)?;
+    check_skills(&doc, ch, warnings)?;
     check_quests(&doc, ch, warnings)?;
     ensure!(
-        stats.weapon_set == layout.weapon_set
-            && stats.stat("life").is_some_and(|v| v > 0.)
-            && stats.values.values().all(|v| v.is_finite()),
-        "Invalid calculated output or weapon set"
+        stats.weapon_set == layout.weapon_set,
+        "Selected weapon set mismatch"
+    );
+    ensure!(
+        stats.stat("life").is_some_and(|v| v > 0.) && stats.values.values().all(|v| v.is_finite()),
+        "Invalid calculated output"
     );
     if let Some(skill) = layout.main_skill() {
         ensure!(
@@ -278,9 +436,40 @@ pub fn imported(
     }
     Ok(())
 }
+// Mirror SkillsTab:GetSocketGroupWeaponSet on first import. A weapon attack
+// can be auto-selected on the swap set while Items still defaults to set 1.
+// On sync the player's previously selected set remains authoritative.
+fn first_weapon_set(xml: &str, warnings: &mut Vec<String>) -> Result<String> {
+    let mut doc = build::parse(xml)?;
+    let layout = Layout::read(&doc)?;
+    let skills = active(
+        doc.get_child("Skills").context("Missing skill groups")?,
+        "SkillSet",
+        "activeSkillSet",
+    )?;
+    let Some(main) = children(skills, "Skill").nth(layout.main.saturating_sub(1)) else {
+        return Ok(xml.to_owned());
+    };
+    let allowed = |i: u32| attr(main, &format!("set{i}")) != Some("false");
+    if layout.main == 0 || allowed(layout.weapon_set) {
+        return Ok(xml.to_owned());
+    }
+    let Some(selected) = (1..=3).find(|i| allowed(*i)) else {
+        return Ok(xml.to_owned());
+    };
+    let items = doc.get_mut_child("Items").context("Missing items")?;
+    build::set(items, "weaponSet", selected);
+    build::set(
+        build::active_mut(items, "ItemSet", "activeItemSet")?,
+        "weaponSet",
+        selected,
+    );
+    warnings.push(format!("PoB2 selected a skill on weapon set {selected}. Check the active skill and weapons before comparing."));
+    build::encode(&doc)
+}
 pub fn restore(previous: &str, xml: &str, warnings: &mut Vec<String>) -> Result<String> {
     if previous.is_empty() {
-        return Ok(xml.to_owned());
+        return first_weapon_set(xml, warnings);
     }
     let old = Layout::from_xml(previous)?;
     let after = Layout::from_xml(xml)?;
@@ -414,4 +603,37 @@ pub fn preserved(before: &str, after: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{account::Member, item::hash};
+    use serde_json::json;
+
+    #[test]
+    fn derived_level_requires_the_recorded_source_and_matching_supports() -> Result<()> {
+        let mut data: Value = serde_json::from_str(include_str!("../../fixtures/character.json"))?;
+        data["realm"] = json!("pc");
+        data["skills"][0]["socketedItems"] = json!([{"typeLine":"Rapid Casting I","support":true,"properties":[{"name":"Level","values":[["1",0]]}]}]);
+        let key = hash("test-account");
+        let member = Member::parse(&key, &data)?;
+        let character = Character::parse(&key, &member, json!({"character":data}))?;
+        let verify = |source: &str, slot: &str, support: u32| {
+            let xml = format!(
+                r#"<Root><Tree><Spec nodes="14"/></Tree><Items><ItemSet><Slot name="Ring 1" itemId="5"/></ItemSet></Items><Skills><SkillSet><Skill {source} slot="{slot}"><Gem nameSpec="Spark" level="7"/><Gem nameSpec="Rapid Casting I" level="{support}"/></Skill></SkillSet></Skills></Root>"#
+            );
+            let mut messages = vec![];
+            check_skills(&Element::parse(xml.as_bytes())?, &character, &mut messages)?;
+            Ok::<_, anyhow::Error>(messages)
+        };
+        let item = r#"source="Item:5:Ring""#;
+        assert_eq!(verify(item, "Ring 1", 1)?.len(), 1);
+        assert!(verify(item, "Ring 2", 1).is_err());
+        assert!(verify(item, "Ring 1", 2).is_err());
+        assert!(verify("", "Ring 1", 1).is_err());
+        assert!(verify(r#"source="Tree:18""#, "", 1).is_err());
+        assert_eq!(verify(r#"source="Tree:14""#, "", 1)?.len(), 1);
+        Ok(())
+    }
 }
