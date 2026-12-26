@@ -18,14 +18,15 @@ offline. Select a saved drop to compare it or open its name for details.
 Prices are estimates or reviewed asks. An Instant Buyout link opens a search in
 your browser. A link does not confirm stock. No automatic purchases or messages.
 
-Open Upgrade Check and choose Add character. Preview offline sample exercises the
+Open Account (Alt+9). Preview offline sample exercises the
 real calculator in the Practice league. Sign in with Path of Exile opens the
 system browser only when requested. GGG may warn that it cannot verify a public
 client. Verify the official site and approve only character read access. Preview
 the build before saving. Sync character refreshes the selected build in one
 action while linked. Windows Credential Manager remembers the login for this
 Windows user and app profile. Sign out removes it. Reauthorize if it expires.
-Saved builds remain available offline. Use Undo for the last change.
+Use Load characters to see the roster again. Use Undo for the last change.
+Saved builds remain available offline. Choose one in Account for Upgrade Check.
 This engine cannot import Squire equipment. An incomplete import leaves the
 stored build and Undo point intact. Review any quest and item warnings.
 
@@ -49,7 +50,7 @@ No sign-in, character or live trade query is needed.
 
 Alt+1 through Alt+7 still select Quick Loot, Upgrade Check, Loot History,
 Unique Prices, Crafting Bases, Currency Exchange and Market Cache in order.
-Alt+8 selects Crafting. Alt+U opens Updates and recovery.
+Alt+8 selects Crafting. Alt+9 selects Account. Alt+U opens Updates and recovery.
 Use Ctrl+F to filter table rows, Page Up and Page Down to move through pages,
 Tab and Shift+Tab to move focus, Space to select a drop, Enter to open details
 and Escape to dismiss a dialog. Choose Copy row and details for clipped values.

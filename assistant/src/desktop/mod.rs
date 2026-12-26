@@ -36,9 +36,10 @@ pub enum Page {
     Exchange,
     Cache,
     Crafting,
+    Account,
 }
 impl Page {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Quick,
         Self::Upgrade,
         Self::History,
@@ -47,9 +48,10 @@ impl Page {
         Self::Exchange,
         Self::Cache,
         Self::Crafting,
+        Self::Account,
     ];
-    // Put the editor with the workspace tools, preserve the original Alt+1–7 keys.
-    const NAV: [usize; 8] = [0, 1, 2, 7, 3, 4, 5, 6];
+    // Keep the keyboard order stable while grouping workspace and market pages.
+    const NAV: [usize; 9] = [0, 1, 2, 7, 8, 3, 4, 5, 6];
     fn is_market(self) -> bool {
         matches!(
             self,
@@ -69,6 +71,7 @@ impl Page {
             Self::Exchange => "Currency Exchange",
             Self::Cache => "Market Cache",
             Self::Crafting => "Crafting",
+            Self::Account => "Account",
         }
     }
     fn subtitle(self) -> &'static str {
@@ -81,6 +84,7 @@ impl Page {
             Self::Exchange => "Compare completed trades and two-sided quotes.",
             Self::Cache => "Review local coverage, sources and freshness.",
             Self::Crafting => "Choose exact modifiers and plan the next step on a copy.",
+            Self::Account => "Sign in, load a character and manage saved builds.",
         }
     }
 }
@@ -381,10 +385,11 @@ impl Assistant {
         self.form.owner.clear();
     }
     fn switch(&mut self, ctx: &Context, page: Page) {
-        self.upgrade.leave();
+        self.upgrade
+            .leave(matches!(page, Page::Account | Page::Upgrade));
         self.page = page;
         self.clear_results();
-        if !self.league.is_empty() || page == Page::Upgrade {
+        if !self.league.is_empty() || page == Page::Account {
             self.preview(ctx)
         }
     }
@@ -436,7 +441,7 @@ impl Assistant {
                 },
                 Source::Recent(25),
             ),
-            Page::Upgrade => self.load_characters(ctx),
+            Page::Upgrade | Page::Account => self.load_characters(ctx),
             Page::Crafting => self.crafting_resume(ctx),
             Page::History => self.job(ctx, move |home| {
                 let h = history::list(&storage::open(&home, false)?, &name, &owner, "", u32::MAX)?;
@@ -622,7 +627,7 @@ impl Assistant {
     fn dialog_open(&self) -> bool {
         self.updates.open
             || self.report_open
-            || self.upgrade.dialog
+            || self.upgrade.reviewing()
             || self.upgrade.details
             || self.row.is_some()
             || self.comparison.is_some()
@@ -643,6 +648,7 @@ impl Assistant {
             Key::Num6,
             Key::Num7,
             Key::Num8,
+            Key::Num9,
         ];
         if let Some(i) = ctx.input_mut(|input| {
             digits

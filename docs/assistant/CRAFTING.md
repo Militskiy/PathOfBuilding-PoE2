@@ -115,7 +115,7 @@ Under **Plan**, expand the Essence comparison and other methods. Each choice sho
 
 ## Check character impact on a copy
 
-Under **Plan**, expand **Check character impact in PoB2** and press **List saved builds**. The app reads only local builds for the selected league. Select a complete build and press **Compare on a copy**. This optional comparison runs through the signed LuaJIT worker. It never refreshes an account, changes the equipment or records a craft. The selected character revision is checked before and after the calculation. A manual stat profile cannot substitute for a full build.
+Select a complete saved character in **Account** for the current league. In **Crafting → Plan**, expand **Check character impact in PoB2** and press **Compare on a copy**. Use **Open Account** to switch characters. This optional comparison runs through the signed LuaJIT worker. It never refreshes an account, changes the equipment or records a craft. The selected character revision is checked before and after the calculation. A manual stat profile cannot substitute for a full build.
 
 The current item, the selected branch of a verified plan, or a separately labelled hypothetical set of explicit tiers can be compared. The last option requires risk opt-in and an available slot for each new target. It makes no claim that the item can be crafted. Existing rolls are preserved. Unknown rolls are shown at low and high endpoints. These endpoints are examples. Other character stats can fall outside their range. Invalid swaps and unmet requirements suppress the result. Unavailable skill comparisons suppress damage.
 

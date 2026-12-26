@@ -169,6 +169,9 @@ fn preview() {
         ("asks", 1280, 828),
         ("upgrade", 1280, 828),
         ("upgrade-small", 900, 660),
+        ("account", 1280, 828),
+        ("account-compact", 724, 480),
+        ("account-dpi", 768, 540),
         ("consent", 1100, 760),
         ("roster", 1100, 760),
         ("import", 1100, 760),
@@ -218,9 +221,13 @@ fn preview() {
             .trim_end_matches("-compact")
             .trim_end_matches("-dpi");
         match name {
-            "upgrade" | "upgrade-small" | "conflicts" | "consent" | "roster" | "import"
-            | "account-error" | "syncing" | "long-name" | "session-ended" => {
-                app.page = Page::Upgrade;
+            "upgrade" | "upgrade-small" | "account" | "conflicts" | "consent" | "roster"
+            | "import" | "account-error" | "syncing" | "long-name" | "session-ended" => {
+                app.page = if name.starts_with("upgrade") {
+                    Page::Upgrade
+                } else {
+                    Page::Account
+                };
                 app.league = "Practice".into();
                 app.leagues = vec![app.league.clone()];
                 let xml = crate::engine::DEMO.replace("level=\"1\" main", "level=\"75\" main");
@@ -237,12 +244,21 @@ fn preview() {
                     app.league = "A long private league name · 装備 Ω · Сезон".into();
                     app.leagues = vec![app.league.clone()];
                 }
-                let account = if matches!(name, "roster" | "syncing") {
+                let account = if matches!(name, "account" | "roster" | "syncing" | "long-name") {
+                    summary.linked = true;
+                    summary.origin = crate::snapshots::Origin::Official;
                     crate::account::tests::desktop_fixture()
                 } else {
                     Arc::new(crate::account::Account::local(home.path()))
                 };
-                app.upgrade_reply(&ctx, super::upgrade::Answer::Ready(vec![summary], account));
+                let saved = if name == "consent" {
+                    app.league.clear();
+                    app.leagues.clear();
+                    vec![]
+                } else {
+                    vec![summary]
+                };
+                app.upgrade_reply(&ctx, super::upgrade::Answer::Ready(saved, Some(account)));
                 app.table = comparison.clone();
                 if name == "syncing" {
                     app.busy = true;
@@ -251,7 +267,6 @@ fn preview() {
                 if !name.starts_with("upgrade")
                     && !matches!(name, "syncing" | "long-name" | "conflicts")
                 {
-                    app.open_character(&ctx);
                     if matches!(name, "roster" | "session-ended") {
                         let raw: serde_json::Value =
                             serde_json::from_str(include_str!("../../fixtures/character.json"))
@@ -721,6 +736,17 @@ fn keyboard_tabs_activate_and_restore_named_controls_at_minimum_size() {
     keyboard(&ctx, &mut app, Key::Num3, Modifiers::ALT);
     assert_eq!(app.page, Page::History);
     assert_eq!(app.league, PRACTICE);
+    app.league.clear();
+    app.upgrade_reply(
+        &ctx,
+        super::upgrade::Answer::Ready(
+            vec![],
+            Some(Arc::new(crate::account::Account::local(dir.path()))),
+        ),
+    );
+    keyboard(&ctx, &mut app, Key::Num9, Modifiers::ALT);
+    assert_eq!(app.page, Page::Account);
+    assert!(app.league.is_empty());
 }
 
 fn with_conflict(summary: &mut crate::snapshots::Summary) {
@@ -731,7 +757,7 @@ fn with_conflict(summary: &mut crate::snapshots::Summary) {
 }
 
 #[test]
-fn scaled_desktops_can_reach_all_eight_pages_and_selected_values_without_input_side_effects() {
+fn scaled_desktops_can_reach_all_pages_and_selected_values_without_input_side_effects() {
     for page in Page::ALL {
         let ctx = Context::default();
         ctx.enable_accesskit();
@@ -748,7 +774,18 @@ fn scaled_desktops_can_reach_all_eight_pages_and_selected_values_without_input_s
             }
             Page::Upgrade => {
                 app.table = Table::default();
-                "Add character"
+                "Open Account"
+            }
+            Page::Account => {
+                app.league.clear();
+                app.upgrade_reply(
+                    &ctx,
+                    super::upgrade::Answer::Ready(
+                        vec![],
+                        Some(Arc::new(crate::account::Account::local(dir.path()))),
+                    ),
+                );
+                "Sign in with Path of Exile"
             }
             Page::Uniques | Page::Bases | Page::Exchange | Page::Cache => {
                 let (screen, title, action) = match page {
@@ -785,6 +822,17 @@ fn scaled_desktops_can_reach_all_eight_pages_and_selected_values_without_input_s
             let update = response.platform_output.accesskit_update.unwrap();
             let labels: Vec<_> = update.nodes.iter().filter_map(|(_, n)| n.label()).collect();
             assert!(labels.contains(&page.title()));
+            if page == Page::Upgrade {
+                for action in [
+                    "Add character",
+                    "Sync character",
+                    "Sign in with Path of Exile",
+                    "Undo",
+                    "Saved character ·",
+                ] {
+                    assert!(!labels.iter().any(|label| label.starts_with(action)));
+                }
+            }
             assert!(
                 labels.iter().any(|label| label.starts_with(control)),
                 "{page:?} {width}x{height} is missing {control} in {labels:?}"
@@ -792,7 +840,7 @@ fn scaled_desktops_can_reach_all_eight_pages_and_selected_values_without_input_s
             assert!(!response.shapes.is_empty());
         }
         assert_eq!(app.selected(), Vec::<i64>::new());
-        if page == Page::Upgrade {
+        if page == Page::Account {
             let item =
                 crate::snapshots::local(PRACTICE, "Example", None, crate::engine::DEMO, None)
                     .unwrap();
@@ -802,7 +850,7 @@ fn scaled_desktops_can_reach_all_eight_pages_and_selected_values_without_input_s
                 &ctx,
                 super::upgrade::Answer::Ready(
                     vec![s],
-                    Arc::new(crate::account::Account::local(dir.path())),
+                    Some(Arc::new(crate::account::Account::local(dir.path()))),
                 ),
             );
             tab_to(&ctx, &mut app, "Saved snapshot details");

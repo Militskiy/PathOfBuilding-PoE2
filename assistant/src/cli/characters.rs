@@ -56,7 +56,7 @@ impl Session {
             if let Some(issue) = account.credential_problem() {
                 return Err(issue.into());
             }
-            ensure!(account.remembered(), "Sign in from Upgrade Check first.");
+            ensure!(account.remembered(), "Sign in from Account first.");
             let roster = account.roster()?;
             let runtime = Runtime::default();
             let mut checks = vec![];
@@ -157,7 +157,7 @@ impl Session {
             return json_text(&list);
         }
         json_text(
-            &json!({"available":account.available(),"scope":"account:characters","persistence":"memory only","linked":false,"action":"Upgrade Check → Add character → Sign in with Path of Exile"}),
+            &json!({"available":account.available(),"scope":"account:characters","persistence":"memory only","linked":false,"action":"Account → Sign in with Path of Exile"}),
         )
     }
 }
@@ -448,7 +448,7 @@ impl Sync {
                     || old
                         .as_ref()
                         .is_some_and(|s| s.body.origin == snapshots::Origin::Official),
-                "Preview and save the first build in Upgrade Check before using command-line refresh"
+                "Preview and save the first build in Account before using command-line refresh"
             );
             let roster = account.link(&Cancel::default())?;
             let selected = roster
@@ -461,7 +461,7 @@ impl Sync {
             })?
         } else {
             bail!(
-                "Use Upgrade Check for linked sync, --authorize for explicit consent or --fixture for synthetic data. Use build-sync for a local file."
+                "Use Account for linked sync, --authorize for explicit consent or --fixture for synthetic data. Use build-sync for a local file."
             )
         };
         if self.preview {

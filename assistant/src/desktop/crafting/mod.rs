@@ -39,7 +39,6 @@ pub(super) struct Form {
     draft: editor::Draft,
     store: supplies::Editor,
     simulation: p::Settings,
-    local: impact::Selector,
     pub(super) export: Option<Export>,
     branch: usize,
     exalt_ui: odds::Controls,
@@ -112,7 +111,7 @@ enum Action {
     Import(Start),
     Update,
     Rehearse,
-    LoadBuilds,
+    Account,
     Export(Format),
     Search(u32),
     Compare,
@@ -190,7 +189,6 @@ impl Assistant {
         state.branch = 0;
         if start.is_some() {
             state.store = Default::default();
-            state.local = Default::default();
             state.simulation = Default::default();
             state.exalt_ui = Default::default();
             state.journal = Default::default();
@@ -371,7 +369,7 @@ impl Assistant {
                     Tab::Track=>state.track_panel(ui,&mut action,busy),
                     Tab::Exalt=>state.exalt_panel(ui,&mut action),
                     Tab::Rehearsal=>state.rehearsal_panel(ui,&mut action,busy),
-                    Tab::Review => state.review_panel(ui, &mut action,busy),
+                    Tab::Review => state.review_panel(ui, &mut action, busy, self.upgrade.current()),
                     Tab::Report=>state.export_panel(ui,&mut action,busy),
                     Tab::Supplies => state.supply_panel(ui, &self.league, &mut action),
                 }
@@ -387,7 +385,7 @@ impl Assistant {
             Some(Action::Import(source)) => self.crafting_run(parent.ctx(), Some(source)),
             Some(Action::Update) => self.crafting_run(parent.ctx(), None),
             Some(Action::Rehearse) => self.rehearse(parent.ctx()),
-            Some(Action::LoadBuilds) => self.impact_load(parent.ctx()),
+            Some(Action::Account) => self.switch(parent.ctx(), Page::Account),
             Some(Action::Compare) => self.impact_compare(parent.ctx()),
             Some(Action::Export(format)) => self.craft_export(parent.ctx(), format),
             Some(Action::Search(level)) => self.craft_search(parent.ctx(), level),
@@ -426,7 +424,7 @@ impl Form {
         if report
             .comparison
             .as_ref()
-            .is_some_and(|v| v.branch != self.branch || !self.local.same_selection())
+            .is_some_and(|v| v.branch != self.branch)
         {
             Arc::make_mut(report).comparison = None;
             self.export = None;
@@ -434,18 +432,6 @@ impl Form {
     }
 }
 
-fn section(ui: &mut Ui, title: &str, draw: impl FnOnce(&mut Ui)) {
-    Frame::new()
-        .fill(PANEL)
-        .stroke(Stroke::new(1., LINE))
-        .corner_radius(6)
-        .inner_margin(16)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(title).font(serif(21.)).color(PAPER));
-            draw(ui)
-        });
-}
 fn caption(ui: &mut Ui, text: impl Into<String>) {
     ui.label(RichText::new(text).font(body(13.)).color(MUTED));
 }

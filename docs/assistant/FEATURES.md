@@ -1,6 +1,6 @@
 # First release of the redesigned PoB2 interface
 
-The fork opens on Quick Loot. Expose the local assistant's eight pages and their controls in the Rust interface. Keep account linking, character selection, sync and updates inside the relevant pages or dialogs. Preserve PoB2's tree editor, gem planner, items editor, full Calcs view, configuration and trading code for future interface work.
+The fork opens on Quick Loot. Expose the local assistant's nine pages and their controls in the Rust interface. Use Account for sign-in and character management. Preserve PoB2's tree editor, gem planner, items editor, full Calcs view, configuration and trading code for future interface work.
 
 ## Shared UI
 
@@ -20,7 +20,7 @@ Render an interactive table by default, with Markdown and structured JSON availa
 
 ## 2. Upgrade Check
 
-Choose league, character, active PoB skill and selected or recent drops. Allow **Compare** from Quick Loot and history. Use [native character sync](GGG.md) and the [embedded engine](ENGINE.md). Re-run an existing comparison on the same saved item IDs after a successful sync. Keep a **Stats only** fallback clearly labeled when simulation is unavailable.
+Choose a league and use the character selected in Account. Choose an active PoB skill and selected or recent drops. Allow **Compare** from Quick Loot and history. Use [native character sync](GGG.md) and the [embedded engine](ENGINE.md). Re-run an existing comparison on the same saved item IDs when returning from Account after a successful sync. Keep a **Stats only** fallback clearly labeled when simulation is unavailable.
 
 Check both legal ring positions, empty slots, item requirements and special equipment. First show actual equipped totals. Then remove socket effects from both sides of each changed slot while keeping unaffected slots intact. Show final planned rune effects separately. Report skill and weapon set, DPS, life, energy shield, defenses, capped and uncapped resistances, overcap, movement, Spirit, sustain, lost effects and unmet requirements where available. An invalid skill or changed weapon set cannot support a comparable DPS claim. Prioritize movement on boots. Keep grade, value and simulated benefit independent.
 
@@ -51,6 +51,10 @@ Show the last successful local timestamp in the sidebar and highlight age over 2
 ## 8. Crafting
 
 Open **Crafting** from the workspace or use **Alt+8**. Bring in one Normal, Magic or Rare item as JSON, choose an example or select **Plan craft** in Quick Loot, Loot History, Upgrade Check or Crafting Bases. Show recognized groups, tiers and uncertainties before any recommendation. Review deterministic plans first, allow explicit opt-in for conditional actions, compare one Exalted Orb by grade and Omen, track actual outcomes and rehearse 10,000 paths. Keep simulated trials separate from the spending record. Use local league exchange data. An optional saved-character comparison works on a disposable copy. See the [Crafting guide](CRAFTING.md) for proof boundaries, examples and supported mechanics.
+
+## 9. Account
+
+Open **Account** with **Alt+9**. Sign in with Path of Exile, load or refresh the roster and preview a character before saving. A first import can set the league. Choose a saved character for Upgrade Check and Crafting, inspect the saved snapshot and use **Sync character** or **Undo**. Signing out leaves local builds available. Use **Preview offline sample** to try the Practice character without a login.
 
 ## Behavior to preserve without extra pages
 

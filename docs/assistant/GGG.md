@@ -4,9 +4,9 @@ The redesign brings PoB2's existing character workflow into the fork's Rust inte
 
 ## What the player sees
 
-**Upgrade Check → Add character → Sign in with Path of Exile** starts account linking. GGG handles authorization. PoE2 Optimizer receives the callback, lists PoE2 characters and lets the player choose one by name, league, class and level. Preview the first complete build before saving.
+**Account → Sign in with Path of Exile** starts account linking. GGG handles authorization. PoE2 Optimizer receives the callback, lists PoE2 characters and lets the player choose one by name, league, class and level. Preview the first complete build before saving.
 
-After linking, **Sync character** refreshes the selected build in one action while authorization is valid. Show the last successful snapshot, any unresolved conflicts and one Undo action. If consent has expired, explain why reauthorization is needed. A saved build stays usable offline.
+Open **Account** with **Alt+9**, even before choosing a league. Use **Load characters** for a remembered login. Select a saved character for the current league or preview and save a roster entry. **Sync character** refreshes the selected build in one action while authorization is valid. Show the last successful snapshot, any unresolved conflicts and one Undo action. If consent has expired, explain why reauthorization is needed. A saved build stays usable offline.
 
 Rust handles authorization, HTTP, token lifecycle, roster selection, validation, persistence and errors. Pass the validated character directly to the fork's Lua importer for calculations. Complete this workflow in one installation without shared download files, window monitoring, pasted codes or manual XML saves. Keep account credentials out of Lua.
 
@@ -45,7 +45,7 @@ Reviewed the [guidelines](https://www.pathofexile.com/developer/docs#guidelines)
 
 In 0.1.0 access and refresh tokens existed only for the current process. The application stores a one-way subject identifier and hashed character ID to prevent accidental relinking across accounts. Only the roster and selected character use the authenticated API. The calculator receives validated build fields, with account, listing and token fields excluded. A file named `registration.json` in the chosen home containing `null` explicitly disables linking. Invalid overrides also disable it. Only a public registration with approved loopback host, path and ports belongs there. Never supply a client secret or token.
 
-The in-app sign-in action opens the system browser. Closing or cancelling the pending dialog cancels the callback. The console defaults to local summaries. Its browser sign-in uses an isolated in-memory session. An explicit `account-session --authorize` lists the roster for that invocation. Signed-in desktop users can sync an existing link in one step. A 401 or grant failure requires fresh consent. If a level, class, account, character, league or game mechanic cannot be verified, the previous saved build remains available. Re-select a changed ascendancy through a fresh roster preview. Review conflicts between manual reports and the snapshot separately.
+The in-app sign-in action opens the system browser. Choose **Cancel** or leave Account to stop a pending sign-in. The console defaults to local summaries. Its browser sign-in uses an isolated in-memory session. An explicit `account-session --authorize` lists the roster for that invocation. Signed-in desktop users can sync an existing link in one step. A 401 or grant failure requires fresh consent. If a level, class, account, character, league or game mechanic cannot be verified, the previous saved build remains available. Re-select a changed ascendancy through a fresh roster preview. Review conflicts between manual reports and the snapshot separately.
 
 ## Import limits and release checks
 

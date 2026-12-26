@@ -5,7 +5,7 @@ The reference evidence column names the inspected working source or synthetic te
 | Capability | Reference evidence | Implementation | Test | Status | Remaining gap |
 | --- | --- | --- | --- | --- | --- |
 | doctor, init | cli, store | src/storage | fresh home and doctor | Verified M2 | — |
-| desktop-info, eight pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | src/desktop | offscreen, AccessKit, late result, private desktop | Verified M4, M6 | manual screen reader review pending |
+| desktop-info, nine pages | commands.rs, theme.rs, panels.rs, results.rs, preview.rs | src/desktop | offscreen, AccessKit, Account on Alt+9, late result, private desktop | Verified M4, M6, [Account page](PROGRESS.md#account-page--26-december-2026) | manual screen reader review pending |
 | engine | pob_engine, pob.lua, simulation, worker | src/engine, pack.rs | --engine-audit, repeated_real_comparisons | Verified M1, M6 | local development trust |
 | updates, engine check, install, verify, rollback and recovery | launcher, release and rollback tools | src/release, src/desktop/updates | signed 0.1.4 and 0.1.5 test pair, calculator recovery and tamper rejection | Verified locally | [fresh extraction for the first rename](DELIVERY.md#first-upgrade-from-poe2-assistant), no production feed |
 | pob-release, pob-desktop | pob_release, pob_desktop, handoff.rs | updates | bad candidate | Superseded | one host and pack |

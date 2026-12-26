@@ -267,6 +267,19 @@ pub fn icon(p: &Painter, page: Page, c: Pos2, color: Color32) {
             path(&[(6., -9.), (6., -5.)]);
             path(&[(4., -7.), (8., -7.)]);
         }
+        Page::Account => {
+            p.circle_stroke(c + vec2(0., -5.), 4.2, st);
+            path(&[
+                (-9., 9.),
+                (-8., 4.),
+                (-4., 1.),
+                (0., 3.),
+                (4., 1.),
+                (8., 4.),
+                (9., 9.),
+                (-9., 9.),
+            ]);
+        }
         Page::Exchange => {
             path(&[(-9., -4.), (8., -4.), (4., -8.)]);
             path(&[(9., 4.), (-8., 4.), (-4., 8.)]);
@@ -451,6 +464,19 @@ pub fn modal(
         });
     dismiss.is_some() && (close || popup.should_close())
 }
+pub fn section(ui: &mut Ui, title: &str, draw: impl FnOnce(&mut Ui)) {
+    Frame::new()
+        .fill(PANEL)
+        .stroke(Stroke::new(1., LINE))
+        .corner_radius(6)
+        .inner_margin(16)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(title).font(serif(21.)).color(PAPER));
+            draw(ui)
+        });
+}
+
 pub fn primary(text: &str) -> Button<'static> {
     Button::new(RichText::new(text).font(strong(14.)).color(INK))
         .fill(GOLD)

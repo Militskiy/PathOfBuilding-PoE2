@@ -356,8 +356,8 @@ impl Assistant {
         self.updates.start(ctx, self.home.clone(), Task::Check);
     }
     pub(super) fn poll_updates(&mut self, ctx: &Context) {
-        if self.updates.poll(ctx) && self.page == Page::Upgrade {
-            self.switch(ctx, Page::Upgrade);
+        if self.updates.poll(ctx) && matches!(self.page, Page::Account | Page::Upgrade) {
+            self.switch(ctx, self.page);
         }
     }
     pub(super) fn update_dialog(&mut self, ctx: &Context) {
@@ -365,7 +365,8 @@ impl Assistant {
             return;
         }
         let mut action = None;
-        let can_install = self.page != Page::Upgrade || !(self.busy || self.upgrade.dialog);
+        let can_install = !matches!(self.page, Page::Account | Page::Upgrade)
+            || !(self.busy || self.upgrade.reviewing());
         let close = modal(
             ctx,
             Id::unique("updates"),

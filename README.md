@@ -5,13 +5,13 @@ PoE2 Optimizer is an independent fork of [Path of Building 2 Community](https://
 - **What should I keep or sell?** Quick Loot shows estimated values for your league and links to Instant Buyout searches.
 - **Is it an upgrade?** Upgrade Check uses PoB2's calculations to compare a drop with your equipped gear and show the effects on damage and defenses.
 
-[Build and verify the portable Windows app](docs/assistant/DELIVERY.md) from this fork. Extract all six files from `PoE2-Optimizer-0.1.4-windows-x64.zip` together and launch `poe2-optimizer.exe`. This is a private development build. No fork release is published here.
+[Build and verify the portable Windows app](docs/assistant/DELIVERY.md) from this fork. Extract all six files from `PoE2-Optimizer-0.1.5-windows-x64.zip` together and launch `poe2-optimizer.exe`. This is a private development build. No fork release is published here.
 
 **Already using PoE2 Assistant?** Follow the [one-time upgrade](docs/assistant/DELIVERY.md#first-upgrade-from-poe2-assistant) to keep your builds and saved login. Later releases use **Check for updates**. The Rust desktop includes LuaJIT and loads PoB2's calculations and character importer from an independently signed calculator pack.
 
-Try the [native crafting planner](docs/assistant/CRAFTING.md) with **Alt+8**. Import item JSON, select your targets, compare per-use odds, and rehearse a route offline. The [eight-screen guide](docs/assistant/README.md) links to the [command inventory](docs/assistant/PARITY.md), [planning tools](docs/assistant/PLANNING.md), [opt-in migration](docs/assistant/MIGRATION.md) and [verified results](docs/assistant/PROGRESS.md).
+Try the [native crafting planner](docs/assistant/CRAFTING.md) with **Alt+8**. Import item JSON, select your targets, compare per-use odds, and rehearse a route offline. The [desktop guide](docs/assistant/README.md) links to the [command inventory](docs/assistant/PARITY.md), [planning tools](docs/assistant/PLANNING.md), [opt-in migration](docs/assistant/MIGRATION.md) and [verified results](docs/assistant/PROGRESS.md).
 
-Try the [offline sample and gear checks](docs/assistant/BUILD.md#character-and-gear-checks) from a local build. Upgrade Check also supports native Path of Exile consent. [Account notes](docs/assistant/GGG.md) describe the public-client warning, read-only scope and synthetic verification. See [market setup](docs/assistant/MARKET.md) to check trade links, catalog coverage and saved prices offline.
+Try the [offline sample and gear checks](docs/assistant/BUILD.md#character-and-gear-checks) from a local build. Use **Account** (**Alt+9**) for Path of Exile sign-in, character selection, sync and Undo. [Account notes](docs/assistant/GGG.md) describe the public-client warning, read-only scope and synthetic verification. See [market setup](docs/assistant/MARKET.md) to check trade links, catalog coverage and saved prices offline.
 
 For development, start on `main` in the `PoE2-optimizer` Git root. See [parallel worktrees and upstream sync](docs/assistant/DEVELOPMENT.md).
 

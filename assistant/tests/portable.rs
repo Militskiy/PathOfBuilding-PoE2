@@ -140,13 +140,15 @@ impl Install {
             "Market Cache",
         ];
         let planner = !matches!(version, "0.1.0" | "0.1.1" | "0.1.2");
+        let account = planner && !matches!(version, "0.1.3" | "0.1.4");
         ensure!(
             info["version"] == version
                 && info["database"] == "ok"
                 && info["engine"]["started"] == false
-                && pages.len() == original.len() + usize::from(planner)
+                && pages.len() == original.len() + usize::from(planner) + usize::from(account)
                 && original.iter().zip(pages).all(|(name, p)| p == *name)
-                && (!planner || pages[7] == "Crafting"),
+                && (!planner || pages[7] == "Crafting")
+                && (!account || pages[8] == "Account"),
             "Unexpected native desktop inventory"
         );
         Ok(planner)

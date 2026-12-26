@@ -43,7 +43,7 @@ Use isolated temporary homes, synthetic builds, a fake clock and deterministic n
 
 From the repository root, test the Rust workspace with `cargo fmt --manifest-path assistant/Cargo.toml --all --check`, `cargo check --manifest-path assistant/Cargo.toml --locked --all-targets` and `cargo test --manifest-path assistant/Cargo.toml --locked --workspace` after establishing the lockfile. Include focused regression cases. For shared Lua changes, follow the fork's test guidance from its root, including `docker compose run --rm busted-tests` when available. Run `git diff --check` and audit new untracked files too.
 
-Render all eight screens and account, sync, cache, error and recovery states offscreen with synthetic data. Review narrow windows, long names, high DPI, keyboard navigation, empty states and late replies. Verify a refresh does not steal focus or reset the selected league.
+Render all nine screens and the sign-in, sync, cache, error and recovery states offscreen with synthetic data. Review narrow windows, long names, high DPI, keyboard navigation, empty states and late replies. Verify a refresh does not steal focus or reset the selected league.
 
 Build a local Windows x64 release. Test a clean extracted package outside the checkout with no external PoB2, Python, Git, Lua installation, EE2, developer PATH or source tree. Exercise offline first launch, sample calculations, upgrade, recovery and restart. Inspect the distribution allowlist, notices, file hashes and logs. Exclude personal data, build caches, machine paths, credentials and development signing material. Report exactly what passed, what was skipped, what remains blocked and how to reproduce it.
 

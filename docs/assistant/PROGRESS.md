@@ -4,6 +4,12 @@
 
 [PoE2 Optimizer](https://github.com/Militskiy/PoE2-Optimizer) uses `main` for development. The portable guide and the HTTP user agent link to the fork homepage. The revisions below identify the same source trees in the published history. The calculator stays pinned to the original fork and upstream revisions.
 
+## Account page · 26 December 2026
+
+The `feature/account-tab` worktree started from `d0edd58e` with 153 passing Windows tests. Version 0.1.5 adds **Account** on Alt+9 and retains Alt+1 through Alt+8. Account works before league selection and owns sign-in, roster, preview, offline sample, saved character selection, sync, details and Undo. Upgrade Check and the optional Crafting comparison use that selection. Returning from Account can replay the same saved drops even if newer drops arrived.
+
+The signed calculator and synthetic Windows keyboard workflow passed. Saved login renewal, one-character sync, a rejected import, both ring positions, Undo and sign-out were checked at 724 × 480. Comparing the boots in Crafting after sign-out left the database byte-identical. The offline package test verified all six files and the nine-page inventory. Ten desktop and crafting checks produced 65 offscreen views. Used disposable homes and independent test keys. No real account, clipboard, shared Lua or generated game data was involved.
+
 ## PoE2 Optimizer 0.1.4
 
 26 December 2026. Starting revision `7bc5a5cb1db65cecc362197ca17bcfe96b7469e6`. Windows branding and binary target in `7ac710f966683fd207a3b7a5c2d7867d8b991a13`, signed package in `d4899a9110fccfbc8ddd487f9c7e51113ec7b09c`. The library stays `pob2_optimizer`. The window title does not select a profile. This build has no eframe persistence feature and loads preferences from SQLite.

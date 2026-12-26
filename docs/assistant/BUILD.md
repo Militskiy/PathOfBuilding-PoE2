@@ -140,7 +140,7 @@ cargo test --manifest-path $manifest --locked --test characters
 & $app --home $data gear-check Example --league Practice --loot-id 1 --table
 ```
 
-Open Upgrade Check and select the snapshot status for its complete timestamp, manual slot conflicts and saved warnings. To start fresh, choose Add character and Preview offline sample to try the signed calculator without network access. The Practice fixture is kept separate from account links. Save it, check some drops, select saved items and choose Compare. Stats only gives parsed item differences without simulation. Measured results show the equipped totals and compare the changed slots without socket bonuses. Open an item for requirements, defenses, sustain and planned socket effects.
+Open Account (Alt+9) and choose Snapshot details or the review button for its complete timestamp, manual slot conflicts and saved warnings. To start fresh, choose Preview offline sample to try the signed calculator without network access. The Practice fixture is kept separate from account links. Save it, check some drops, select saved items and choose Compare. Stats only gives parsed item differences without simulation. Measured results show the equipped totals and compare the changed slots without socket bonuses. Open an item for requirements, defenses, sustain and planned socket effects.
 
 `build-sync NAME --league LEAGUE --file PATH` previews a local build. Repeat with `--apply RECEIPT` to commit that exact preview. Use `--undo` instead of an input to restore the previous snapshot. `sync NAME PATH --league LEAGUE` is a direct local import. `--estimates` permits local XML when a calculator is unavailable. The application never follows an external desktop or discovers account settings.
 

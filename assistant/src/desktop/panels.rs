@@ -167,6 +167,10 @@ impl Assistant {
             }
             y += 46.;
         }
+        if self.page == Page::Account {
+            self.account_page(ui, rect(x, y, width, (s.bottom() - y - pad).max(100.)));
+            return;
+        }
         if self.league.is_empty() {
             self.no_league(ui, rect(x, y, width, (s.bottom() - y - pad).max(100.)));
             return;
@@ -222,8 +226,8 @@ impl Assistant {
         let mut row = y + 117.;
         for (i, key) in Page::NAV.into_iter().enumerate() {
             let page = Page::ALL[key];
-            if i == 0 || i == 4 {
-                if i == 4 {
+            if i == 0 || page == Page::Uniques {
+                if page == Page::Uniques {
                     row += if compact { 12. } else { 23. };
                 }
                 label(
@@ -239,7 +243,7 @@ impl Assistant {
                 x + 11.,
                 row,
                 r.width() - 22.,
-                ((r.height() - 354.) / 8. - 4.).clamp(31., 42.),
+                ((r.height() - 354.) / Page::ALL.len() as f32 - 4.).clamp(27., 42.),
             );
             let response = click(ui, area, ("navigation", page));
             response.widget_info(|| WidgetInfo::labeled(Role::Button, true, page.title()));
@@ -341,19 +345,21 @@ impl Assistant {
                 rgb(197, 199, 190),
             );
         }
-        let mut selected = self.league.clone();
+        // A fresh Account page has no league yet. Keep that state distinct
+        // from the action that opens the custom league dialog.
+        let mut selected = Some(self.league.clone());
         let mut choices: Vec<_> = self
             .leagues
             .iter()
-            .map(|n| (n.clone(), n.clone()))
+            .map(|n| (Some(n.clone()), n.clone()))
             .collect();
         for n in ["Standard", "Hardcore"] {
             if !self.leagues.iter().any(|k| k == n) {
-                choices.push((n.into(), n.into()))
+                choices.push((Some(n.into()), n.into()))
             }
         }
-        choices.push((String::new(), "Choose another league…".into()));
-        let area = rect(x + 58., y, 238f32.min(r.width() - pad * 2. - 418.), 34.);
+        choices.push((None, "Choose another league…".into()));
+        let area = rect(x + 58., y, 238f32.min(r.width() - pad * 2. - 270.), 34.);
         if choice(
             ui,
             area,
@@ -362,23 +368,11 @@ impl Assistant {
             &choices,
             "Choose a league",
         ) {
-            if selected.is_empty() {
-                self.choose = true
-            } else {
+            if let Some(selected) = selected {
                 self.set_league(ui.ctx(), selected)
+            } else {
+                self.choose = true
             }
-        }
-        if self.page == Page::Upgrade
-            && button(
-                ui,
-                rect(area.right() + 10., y, 142., 34.),
-                "add",
-                "+ Add character",
-                false,
-                !self.busy,
-            )
-        {
-            self.open_character(ui.ctx())
         }
         if button(
             ui,
@@ -585,6 +579,10 @@ impl Assistant {
             !ids.is_empty() && !self.busy,
         ) {
             self.upgrade_ids = ids;
+            if !self.form.owner.is_empty() && self.form.owner != self.upgrade.name {
+                self.upgrade.name.clone_from(&self.form.owner);
+                self.upgrade.pick();
+            }
             self.switch(ui.ctx(), Page::Upgrade);
         }
     }
@@ -600,7 +598,8 @@ impl Assistant {
         crest(&p, pos2(x, r.top() + 23.), 0.82);
         let step = ((r.height() - 144.) / Page::ALL.len() as f32).min(60.);
         let labels = [
-            "Quick", "Upgrade", "History", "Crafting", "Uniques", "Bases", "Exchange", "Cache",
+            "Quick", "Upgrade", "History", "Crafting", "Account", "Uniques", "Bases", "Exchange",
+            "Cache",
         ];
         for (i, key) in Page::NAV.into_iter().enumerate() {
             let page = Page::ALL[key];
@@ -632,12 +631,12 @@ impl Assistant {
             icon(
                 &p,
                 page,
-                area.center() - vec2(0., 8.),
+                area.center() - vec2(0., 7.),
                 if selected { GOLD } else { MUTED },
             );
             center(
                 &p,
-                area.center() + vec2(0., 12.),
+                area.center() + vec2(0., 10.),
                 labels[i],
                 strong(11.5),
                 fg,

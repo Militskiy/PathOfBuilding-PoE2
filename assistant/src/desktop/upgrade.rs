@@ -1,3 +1,4 @@
+mod account_page;
 use super::{
     panels::{choice, field, text_input},
     theme::*,
@@ -24,7 +25,6 @@ pub(super) struct Form {
     pub(super) roster: Option<Roster>,
     pub(super) preview: Option<Arc<Review>>,
     read_only: Option<snapshots::TreeGap>,
-    pub(super) dialog: bool,
     pub(super) details: bool,
     cancel: Cancel,
     selection: snapshots::Selection,
@@ -36,25 +36,29 @@ impl Form {
         self.cancel = Cancel::default();
         self.selection.change()
     }
-    pub(super) fn leave(&mut self) {
+    pub(super) fn reviewing(&self) -> bool {
+        self.preview.is_some() || self.read_only.is_some()
+    }
+    pub(super) fn leave(&mut self, keep_comparison: bool) {
         self.cancel();
-        self.dialog = false;
         self.details = false;
         self.preview = None;
         self.read_only = None;
-        self.compared.clear()
+        if !keep_comparison {
+            self.compared.clear()
+        }
     }
     pub(super) fn reset_league(&mut self) {
-        self.leave();
+        self.leave(false);
         self.summaries.clear();
         self.name.clear();
         self.skill.clear();
         self.selected = false
     }
-    fn current(&self) -> Option<&Summary> {
+    pub(super) fn current(&self) -> Option<&Summary> {
         self.summaries.iter().find(|s| s.name == self.name)
     }
-    fn pick(&mut self) {
+    pub(super) fn pick(&mut self) {
         self.skill = self
             .current()
             .and_then(|s| {
@@ -112,7 +116,7 @@ impl Review {
     }
 }
 pub(super) enum Answer {
-    Ready(Vec<Summary>, Arc<Account>),
+    Ready(Vec<Summary>, Option<Arc<Account>>),
     Roster(Roster),
     Imported(Arc<Review>),
     TreeGap(snapshots::TreeGap),
@@ -125,9 +129,11 @@ fn reply(a: Answer) -> Result<Reply> {
 impl Assistant {
     pub(super) fn load_characters(&mut self, ctx: &Context) {
         let account = self.upgrade.account.clone();
+        let show_account = self.page == Page::Account;
         let league = self.league.clone();
         self.job(ctx, move |home| {
-            let account = account.unwrap_or_else(|| Arc::new(Account::desktop(&home)));
+            let account =
+                account.or_else(|| show_account.then(|| Arc::new(Account::desktop(&home))));
             let summaries = if league.is_empty() {
                 vec![]
             } else {
@@ -140,44 +146,51 @@ impl Assistant {
         match message {
             Answer::Ready(summaries, account) => {
                 let u = &mut self.upgrade;
-                u.account = Some(account);
+                u.account = account;
+                let previous = u.current().map(|s| s.revision);
                 u.summaries = summaries;
                 if u.recent.is_empty() {
                     u.recent = "12".into()
                 }
                 u.selected = !self.upgrade_ids.is_empty();
-                if let Some(owner) = u.summaries.iter().find(|s| s.name == self.form.owner) {
-                    u.name = owner.name.clone()
-                } else if u.current().is_none() {
+                if u.current().is_none() {
                     u.name = u
                         .summaries
                         .first()
                         .map(|s| s.name.clone())
-                        .unwrap_or_default()
+                        .unwrap_or_default();
+                    u.pick();
+                } else if u.current().map(|s| s.revision) != previous {
+                    u.pick();
                 }
-                u.pick();
+                if self.page == Page::Account {
+                    return;
+                }
                 self.table.title = "Slot comparisons".into();
                 self.table.summary = if u.name.is_empty() {
-                    "Add a character to preview a complete build.".into()
+                    "Choose a saved character in Account to compare gear.".into()
                 } else {
                     "Choose saved drops and compare both legal ring positions.".into()
                 };
+                if !u.compared.is_empty() {
+                    // A trip to Account must not substitute newer drops for the ones on screen.
+                    self.upgrade_ids = std::mem::take(&mut u.compared);
+                    u.selected = true;
+                    self.compare_gear(ctx);
+                }
             }
             Answer::Roster(roster) => {
                 self.upgrade.roster = Some(roster);
                 self.upgrade.read_only = None;
                 self.upgrade.preview = None;
-                self.upgrade.dialog = true;
             }
             Answer::TreeGap(gap) => {
                 self.upgrade.preview = None;
                 self.upgrade.read_only = Some(gap);
-                self.upgrade.dialog = true;
             }
             Answer::Imported(p) => {
                 self.upgrade.read_only = None;
                 self.upgrade.preview = Some(p);
-                self.upgrade.dialog = true;
             }
             Answer::Updated(s, message, summaries) => {
                 let same = self.upgrade.name == s.name && self.league == s.league;
@@ -195,7 +208,6 @@ impl Assistant {
                             .find(|k| format!("#{}", k.group) == self.upgrade.skill)
                     })
                     .cloned();
-                self.upgrade.dialog = false;
                 self.upgrade.preview = None;
                 self.clear_results();
                 if self.league != s.league {
@@ -212,17 +224,13 @@ impl Assistant {
                 self.upgrade.name = s.name.clone();
                 self.upgrade.summaries.insert(0, s);
                 self.upgrade.pick();
-                self.table.title = "Slot comparisons".into();
-                self.table.summary = message.clone();
                 if !ids.is_empty() {
                     self.upgrade.skill = old_skill
                         .as_ref()
                         .and_then(|previous| previous.resolve(&self.upgrade.current()?.skills))
                         .map(crate::build::Skill::key)
                         .unwrap_or_else(|| "#0".into());
-                    self.upgrade_ids = ids;
-                    self.upgrade.selected = true;
-                    self.compare_gear(ctx);
+                    self.upgrade.compared = ids;
                 }
                 self.notice = Some(Ok(message))
             }
@@ -353,7 +361,7 @@ impl Assistant {
             .clone()
             .filter(|a| a.linked() && s.linked)
         else {
-            self.open_character(ctx);
+            self.notice = Some(Err("Sign in and select a linked character to sync.".into()));
             return;
         };
         let runtime = self.upgrade.engine.clone();
@@ -361,7 +369,7 @@ impl Assistant {
             let old = snapshots::require(&storage::open(&home, false)?, &s.league, &s.name)?;
             ensure!(
                 old.revision == s.revision,
-                "The selected character changed. Reopen Upgrade Check."
+                "The selected character changed. Reopen Account."
             );
             let member = old.body.link.as_ref().context("Add this character first")?;
             let p = runtime.run(&home, |worker| {
@@ -381,20 +389,6 @@ impl Assistant {
             ))
         })
     }
-    pub(super) fn open_character(&mut self, ctx: &Context) {
-        self.upgrade.dialog = true;
-        self.upgrade.preview = None;
-        self.notice = None;
-        if self.upgrade.roster.is_none()
-            && self
-                .upgrade
-                .account
-                .as_ref()
-                .is_some_and(|a| a.remembered())
-        {
-            self.link_or_refresh(ctx, false);
-        }
-    }
     pub(super) fn upgrade_controls(&mut self, ui: &mut Ui, r: Rect) {
         let x = r.left() + 16.;
         let edge = r.right() - 16.;
@@ -410,31 +404,17 @@ impl Assistant {
         let a = rect(x, y, width, 34.);
         let b = a.translate(vec2(width + 8., 0.));
         let c = b.translate(vec2(width + 8., 0.));
-        field(
-            ui,
-            a,
-            &format!("CHARACTER · {}", self.upgrade.summaries.len()),
-        );
+        field(ui, a, "CHARACTER");
         field(ui, b, "POB2 SKILL");
         field(ui, c, "SAVED ITEMS");
-        let choices = self
-            .upgrade
-            .summaries
-            .iter()
-            .map(|s| (s.name.clone(), format!("{} · Lv {}", s.name, s.level)))
-            .collect::<Vec<_>>();
-        let mut changed = choice(
-            ui,
-            a,
-            "character",
-            &mut self.upgrade.name,
-            &choices,
-            "Add character",
-        );
-        if changed {
-            self.upgrade.pick()
-        }
         let selected = self.upgrade.current().cloned();
+        let name = selected.as_ref().map_or_else(
+            || "No saved character".into(),
+            |s| format!("{} · Lv {}", s.name, s.level),
+        );
+        ui.put(a, Label::new(RichText::new(&name).color(PAPER)).truncate())
+            .on_hover_text(name);
+        let mut changed = false;
         let skills: Vec<_> = selected
             .iter()
             .flat_map(|s| {
@@ -485,26 +465,16 @@ impl Assistant {
             ui,
             action,
             "gear-run",
-            if selected.is_none() {
-                "Add character"
-            } else {
-                "Compare gear"
-            },
+            "Compare gear",
             true,
-            !self.busy,
+            !self.busy && selected.is_some(),
         ) {
-            if selected.is_none() {
-                self.open_character(ui.ctx())
-            } else {
-                self.compare_gear(ui.ctx())
-            }
+            self.compare_gear(ui.ctx());
         }
         let sep = y + 43.;
         line(ui.painter(), pos2(x, sep), pos2(edge, sep), LINE);
         let y = sep + 7.;
-        let sync = rect(action.left(), y, action.width(), 33.);
-        let undo = rect(sync.left() - 78., y, 70., 33.);
-        let account = rect(undo.left() - 110., y, 102., 33.);
+        let account = rect(action.left(), y, action.width(), 33.);
         let stats = rect(account.left() - 112., y, 105., 33.);
         changed |= ui
             .put(
@@ -513,371 +483,38 @@ impl Assistant {
             )
             .changed();
         if changed {
-            self.upgrade.leave();
+            self.upgrade.leave(false);
             self.clear_results();
             self.table.title = "Slot comparisons".into()
         }
-        if button(ui, account, "characters", "Characters", false, !self.busy) {
-            self.open_character(ui.ctx())
-        }
         if button(
             ui,
-            undo,
-            "undo",
-            "Undo",
+            account,
+            "open-account",
+            "Open Account",
             false,
-            !self.busy && selected.as_ref().is_some_and(|s| s.undo),
+            !self.busy,
         ) {
-            self.update_selected(ui.ctx(), true)
-        }
-        if button(
-            ui,
-            sync,
-            "sync",
-            "Sync character",
-            false,
-            !self.busy && selected.is_some(),
-        ) {
-            self.update_selected(ui.ctx(), false)
-        }
-        let (status, color) = if self.busy {
-            ("Working…".into(), MUTED)
-        } else if let Some(s) = selected.as_ref() {
-            let stamp = storage::timestamp(s.synced)
-                .replace('T', " ")
-                .replace('Z', " UTC");
-            if !s.conflicts.is_empty() {
-                (
-                    format!("Review slots ({}) · {stamp}", s.conflicts.len()),
-                    AMBER,
-                )
-            } else if !s.warnings.is_empty() {
-                (
-                    format!("Review notes ({}) · {stamp}", s.warnings.len()),
-                    AMBER,
-                )
-            } else {
-                (
-                    format!("{} · {stamp}", s.origin.label()),
-                    if s.linked { TEAL } else { MUTED },
-                )
-            }
-        } else {
-            ("No saved character".into(), MUTED)
-        };
-        let area = rect(x, y, (stats.left() - x - 6.).max(60.), 32.);
-        if selected.is_some() && !self.busy {
-            let response = click(ui, area, "saved-snapshot");
-            response.widget_info(|| {
-                WidgetInfo::labeled(
-                    Role::Button,
-                    true,
-                    format!("Saved snapshot details · {status}"),
-                )
-            });
-            if response.has_focus() || response.hovered() {
-                stroke(ui.painter(), area, 4, TEAL);
-            }
-            super::grid::clipped(
-                ui.painter(),
-                area.shrink2(vec2(12., 0.)).translate(vec2(-8., 0.)),
-                &status,
-                body(13.),
-                color,
-            );
-            right(
-                ui.painter(),
-                area.right_center() - vec2(5., 0.),
-                "›",
-                strong(18.),
-                color,
-            );
-            if response
-                .on_hover_text(format!("{status}\nOpen saved snapshot details"))
-                .clicked()
-            {
-                self.upgrade.details = true;
-            }
-        } else {
-            ui.put(
-                area,
-                Label::new(RichText::new(&status).color(color).size(13.)).truncate(),
-            )
-            .on_hover_text(status);
-        }
-    }
-}
-
-impl Assistant {
-    pub(super) fn character_dialog(&mut self, ctx: &Context) {
-        if self.upgrade.details {
-            self.upgrade.details = self.upgrade.current().is_some_and(|s| {
-                !modal(ctx, Id::unique("saved-snapshot"), "Saved snapshot", Some("Close"), |ui| {
-                    ui.spacing_mut().item_spacing.y = 8.;
-                    ui.label(RichText::new(format!("{} · {} · {}", s.name, s.league, s.class)).color(GOLD));
-                    ui.label(format!("{} · Revision {} · {}", s.origin.label(), s.revision, storage::timestamp(s.synced)));
-                    ui.label(format!("Imported level {} · Weapon set {} · {}", s.imported_level, s.weapon_set, if s.skill.is_empty() { "No main skill" } else { &s.skill }));
-                    if !s.conflicts.is_empty() {
-                        ui.separator();
-                        ui.colored_label(AMBER, "Manual reports conflict with the saved build");
-                        for slot in &s.conflicts {
-                            ui.label(slot);
-                        }
-                        ui.label("The original reports are still saved. Review these slots before relying on a comparison.");
-                    }
-                    if !s.warnings.is_empty() {
-                        ui.separator();
-                        for warning in &s.warnings {
-                            ui.colored_label(AMBER, warning);
-                        }
-                    }
-                    if s.undo {
-                        ui.separator();
-                        ui.label("Undo is available on Upgrade Check.");
-                    }
-                })
-            });
+            self.switch(ui.ctx(), Page::Account);
             return;
         }
-        if !self.upgrade.dialog || self.page != Page::Upgrade {
-            return;
-        }
-        let mut pick = None;
-        let mut save = false;
-        let mut sign_in = false;
-        let mut demo = false;
-        let mut refresh = false;
-        let mut back = false;
-        let mut sign_out = false;
-
-        let linked = self.upgrade.account.as_ref().is_some_and(|a| a.linked());
-        let available = self.upgrade.account.as_ref().is_some_and(|a| a.available());
-        let problem = self
-            .upgrade
-            .account
-            .as_ref()
-            .and_then(|a| a.credential_problem());
-        let title = if self.upgrade.read_only.is_some() {
-            "Character details · Read only"
-        } else if self.upgrade.preview.is_some() {
-            "Review this snapshot"
-        } else if linked || self.upgrade.roster.is_some() {
-            "Choose a PoE2 character"
-        } else {
-            "Link Path of Exile"
-        };
-        let close = modal(
-            ctx,
-            Id::unique("native-consent"),
-            title,
-            Some(if self.busy { "Cancel" } else { "Close" }),
-            |ui| {
-                ui.spacing_mut().item_spacing = vec2(10., 10.);
-                if let Some(gap) = &self.upgrade.read_only {
-                    ui.strong(format!("{} · Level {}", gap.class, gap.level));
-                    ui.colored_label(AMBER, gap.to_string());
-                    ui.label("The following details come from GGG. Saving and comparisons are disabled for this preview.");
-                    ui.strong(format!("Equipment · {}", gap.items.len()));
-                    ui.label(gap.items.join(" · "));
-                    ui.strong(format!("Skills · {}", gap.skills.len()));
-                    ui.label(gap.skills.join(" · "));
-                    back = ui.button("Back").clicked();
-                } else if let Some(review) = &self.upgrade.preview {
-                    review.display(ui);
-                    ui.horizontal(|ui| {
-                        back = ui.add_enabled(!self.busy, Button::new("Back")).clicked();
-                        save = ui
-                            .add_enabled(!self.busy, primary("Save snapshot"))
-                            .clicked()
-                    });
-                } else if linked || self.upgrade.roster.is_some() {
-                    ui.label("Previewing a build does not change your saved characters.");
-                    if linked && !self.busy {
-                        if self
-                            .upgrade
-                            .account
-                            .as_ref()
-                            .is_some_and(|a| a.remembered())
-                        {
-                            ui.colored_label(TEAL, "Sign-in saved for this Windows user.");
-                        } else {
-                            ui.colored_label(
-                                AMBER,
-                                "This sign-in will end when you close the app.",
-                            );
-                        }
-                    }
-                    if let Some(roster) = &self.upgrade.roster {
-                        pick = show_members(ui, roster, !self.busy && linked)
-                    }
-                    if !linked && !self.busy {
-                        ui.colored_label(AMBER, "This session ended. Sign in again to sync.");
-                        sign_in = ui.button("Sign in with Path of Exile").clicked();
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        refresh = ui
-                            .add_enabled(!self.busy && linked, Button::new("Refresh roster"))
-                            .clicked();
-                        sign_out = ui.button("Sign out").clicked();
-                    });
-                } else {
-                    sign_in = show_consent(ui, available, self.busy);
-                    if problem.is_some() && !self.busy {
-                        sign_out = ui.button("Forget saved login").clicked();
-                    }
-                }
-                if let Some(issue) = &problem {
-                    ui.colored_label(AMBER, issue.to_string());
-                }
-                if self.upgrade.preview.is_none() && self.upgrade.read_only.is_none() && !linked {
-                    ui.separator();
-                    demo = ui
-                        .add_enabled(!self.busy, Button::new("Preview offline sample"))
-                        .on_hover_text("Synthetic Ranger · Practice league · no network access")
-                        .clicked();
-                }
-                if let Some(Err(message)) = &self.notice {
-                    ui.colored_label(BAD, message);
-                }
-                if self.busy {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label("Waiting for authorization or validating the build…");
-                    });
-                }
+        let hint = self.upgrade.current().map_or_else(
+            || "Choose a character in Account.".to_owned(),
+            |s| {
+                format!(
+                    "{} · {} · Revision {}",
+                    s.class,
+                    s.origin.label(),
+                    s.revision
+                )
             },
         );
-        if close || sign_out {
-            let mut outcome = Ok(());
-            if sign_out {
-                if let Some(account) = &self.upgrade.account {
-                    outcome = account.sign_out();
-                }
-                self.upgrade.roster = None
-            }
-            self.upgrade.cancel();
-            self.upgrade.preview = None;
-            self.upgrade.read_only = None;
-            self.upgrade.dialog = false;
-            self.invalidate();
-            if sign_out {
-                self.notice = Some(match outcome {
-                    Ok(()) => Ok("Signed out. Saved builds are available offline.".into()),
-                    Err(error) => Err(format!(
-                        "Signed out of this window. Could not clear the saved login. {error}"
-                    )),
-                })
-            }
-        } else if back {
-            self.upgrade.preview = None;
-            self.upgrade.read_only = None;
-            self.notice = None
-        } else if demo {
-            let engine = self.upgrade.engine.clone();
-            self.job(ctx, move |home| {
-                let raw: serde_json::Value =
-                    serde_json::from_str(include_str!("../../fixtures/complete.json"))?;
-                let member = Member::parse(&crate::item::hash("synthetic-offline-profile"), &raw)?;
-                let saved =
-                    snapshots::get(&storage::open(&home, false)?, &member.league, &member.name)?;
-                let p = engine.run(&home, |worker| {
-                    snapshots::synthetic(
-                        &member,
-                        serde_json::json!({"character":raw}),
-                        saved.as_ref(),
-                        worker,
-                    )
-                })?;
-                reply(Answer::Imported(Review::prepare(p)?))
-            })
-        } else if save {
-            self.save_preview(ctx)
-        } else if let Some(member) = pick {
-            self.import_member(ctx, member)
-        } else if sign_in || refresh {
-            self.upgrade.roster = None;
-            self.link_or_refresh(ctx, sign_in)
-        }
+        ui.put(
+            rect(x, y, stats.left() - x - 8., 33.),
+            Label::new(RichText::new(&hint).color(MUTED)).truncate(),
+        )
+        .on_hover_text(hint);
     }
-}
-
-impl Review {
-    fn display(&self, ui: &mut Ui) {
-        let summary = &self.summary;
-        ui.label(RichText::new(summary.origin.label()).color(TEAL));
-        ui.label(
-            RichText::new(format!(
-                "{} · {} · {} · Level {}",
-                summary.name, summary.league, summary.class, summary.level
-            ))
-            .color(GOLD),
-        );
-        if let Some(totals) = &self.totals {
-            ui.label(totals);
-        }
-        ui.label(format!(
-            "{} equipped items · {} enabled skill groups · weapon set {}",
-            self.items.len(),
-            self.skills.len(),
-            summary.weapon_set
-        ));
-        ui.separator();
-        ScrollArea::vertical()
-            .id_salt("review-gear")
-            .max_height(174.)
-            .show(ui, |ui| {
-                for line in self.items.iter().chain(&self.skills) {
-                    ui.label(line);
-                }
-            });
-        for warning in &summary.warnings {
-            ui.colored_label(AMBER, warning);
-        }
-        if self.proposal.previous > 0 {
-            ui.label("The existing snapshot will be available through Undo. Manual reports are kept separately.");
-        }
-        ui.separator();
-    }
-}
-fn show_members(ui: &mut Ui, roster: &Roster, enabled: bool) -> Option<Member> {
-    if roster.members.is_empty() {
-        ui.colored_label(AMBER, "No available PoE2 characters.");
-    }
-    let mut choice = None;
-    ScrollArea::vertical()
-        .id_salt("roster")
-        .max_height(220.)
-        .show(ui, |ui| {
-            for member in &roster.members {
-                let button =
-                    Button::new(member.display()).min_size(vec2(ui.available_width(), 34.));
-                if ui.add_enabled(enabled, button).clicked() {
-                    choice = Some(member.clone())
-                }
-            }
-            reveal_focus(ui);
-        });
-    if roster.excluded > 0 {
-        ui.label(format!("{} unavailable or expired", roster.excluded));
-    }
-    choice
-}
-fn show_consent(ui: &mut Ui, enabled: bool, busy: bool) -> bool {
-    ui.label("Read your PoE2 characters and import one complete build. You choose which snapshot to save.");
-    ui.separator();
-    ui.label("GGG opens in your system browser and may warn that it cannot verify this public Path of Building client. Check the address and the requested character permission before approving.");
-    ui.colored_label(TEAL, "Character read access only · account:characters");
-    ui.label(
-        "Windows Credential Manager remembers this login on this PC. Sign out to remove it. Saved builds stay available offline.",
-    );
-    if !enabled && !busy {
-        ui.colored_label(AMBER, crate::account::Failure::Registration.to_string());
-    }
-    ui.add_enabled(
-        enabled && !busy,
-        primary("Sign in with Path of Exile").min_size(vec2(238., 35.)),
-    )
-    .clicked()
 }
 #[cfg(test)]
 mod tests {
@@ -897,7 +534,7 @@ mod tests {
             &ctx,
             Answer::Ready(
                 vec![initial.summary()?],
-                Arc::new(Account::local(home.path())),
+                Some(Arc::new(Account::local(home.path()))),
             ),
         );
         app.upgrade.estimates = true;
@@ -929,10 +566,12 @@ mod tests {
         )?;
         let updated = snapshots::commit(&mut db, &p, None, &ticket, 4)?.snapshot;
         app.upgrade.compared = vec![1];
+        app.switch(&ctx, Page::Account);
         app.upgrade_reply(
             &ctx,
             Answer::Updated(updated.summary()?, "synced".into(), vec![]),
         );
+        app.switch(&ctx, Page::Upgrade);
         let start = Instant::now();
         while app.busy && start.elapsed() < Duration::from_secs(8) {
             app.pump(&ctx);
@@ -1042,16 +681,14 @@ mod packaged {
         let ctx = Context::default();
         ctx.enable_accesskit();
         let mut app = Assistant::empty(&ctx, home.into());
-        app.page = Page::Upgrade;
-        app.league = "Practice".into();
-        app.leagues.push(app.league.clone());
-        app.upgrade_reply(&ctx, Answer::Ready(vec![], account.clone()));
+        app.page = Page::Account;
+        app.upgrade_reply(&ctx, Answer::Ready(vec![], Some(account.clone())));
         frame(&ctx, &mut app, 724, 480, vec![])
             .textures_delta
             .clear();
         // A restored login fetches the first roster on the player's action.
         assert_eq!(trace().len(), 1);
-        activate(&ctx, &mut app, "+ Add character")?;
+        activate(&ctx, &mut app, "Load characters")?;
         assert_eq!(trace().len(), 3);
         assert!(app.upgrade.roster.is_some(), "{:?}", app.notice);
         activate(&ctx, &mut app, "Example · Practice")?;
@@ -1088,10 +725,12 @@ mod packaged {
         };
         let ring = include_str!("../../fixtures/ring.txt");
         drops(ring.to_owned())?;
+        activate(&ctx, &mut app, "Upgrade Check")?;
         activate(&ctx, &mut app, "Compare gear")?;
         assert_eq!(app.upgrade.compared, [1], "{:?}", app.notice);
         drops(ring.replace("Trial Band", "Later Drop"))?;
         let count = trace().len();
+        activate(&ctx, &mut app, "Open Account")?;
         activate(&ctx, &mut app, "Sync character")?;
         assert_eq!(trace().len(), count + 1);
         assert!(trace().last().unwrap().ends_with("/character/poe2/Example"));
@@ -1100,11 +739,13 @@ mod packaged {
         let life = |s: &snapshots::Snapshot| s.body.totals.as_ref().unwrap().stat("life").unwrap();
         assert_eq!(life(&synced), life(&initial) + 30.);
         assert!(synced.undo);
+        activate(&ctx, &mut app, "Upgrade Check")?;
         assert_eq!(app.upgrade.compared, [1]);
         assert_eq!(app.table.rows.len(), 2, "{:?}", app.notice);
         assert!(app.table.rows.iter().all(|r| r.loot_id == Some(1)));
         assert!(app.table.summary.contains("revision 2"));
         let before = fs::read(storage::database(home))?;
+        activate(&ctx, &mut app, "Open Account")?;
         activate(&ctx, &mut app, "Sync character")?;
         assert!(matches!(&app.notice,Some(Err(e)) if e.contains("Squire")));
         assert_eq!(fs::read(storage::database(home))?, before);
@@ -1113,11 +754,18 @@ mod packaged {
         assert_eq!(life(&reverted), life(&initial));
         assert_eq!(reverted.body.digest, initial.body.digest);
         assert!(!reverted.undo);
-        activate(&ctx, &mut app, "Characters")?;
         activate(&ctx, &mut app, "Sign out")?;
         assert!(!account.linked());
-        assert_eq!(trace().len(), 6);
         let saved = fs::read(storage::database(home))?;
+        // Crafting uses the same offline build without loading another roster.
+        activate(&ctx, &mut app, "Crafting")?;
+        activate(&ctx, &mut app, "Magic Rough Greaves")?;
+        activate(&ctx, &mut app, "Plan")?;
+        activate(&ctx, &mut app, "Check character impact in PoB2")?;
+        activate(&ctx, &mut app, "Compare on a copy")?;
+        assert!(app.notice.is_none(), "{:?}", app.notice);
+        assert_eq!(fs::read(storage::database(home))?, saved);
+        assert_eq!(trace().len(), 6);
         for token in [
             "synthetic-subject-17",
             "never-save",
