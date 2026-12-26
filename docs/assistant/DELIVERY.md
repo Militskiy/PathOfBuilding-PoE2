@@ -1,6 +1,6 @@
 # Windows package and recovery
 
-PoE2 Optimizer 0.1.4 is a **private Windows x64 development build** of [the PoB2 fork](https://github.com/Militskiy/PathOfBuilding-PoE2). This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+PoE2 Optimizer 0.1.4 is a **private Windows x64 development build** of [the PoE2 Optimizer fork](https://github.com/Militskiy/PoE2-Optimizer). This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 ## First upgrade from PoE2 Assistant
 

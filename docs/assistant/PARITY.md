@@ -43,7 +43,7 @@ The reference evidence column names the inspected working source or synthetic te
 | craft | crafting, recipes | craft | crafting, calculator | Verified M5 | limited to supported methods, unknown odds |
 | progress | progress, progress_sim, progress.lua | progression, engine/bridge.lua | progression, calculator | Verified M5 | bounded disposable plan |
 | migrate | store, build_sync, desktop, providers | migration | migration tests, original Python fixture | Verified synthetic M5 | real migration requires explicit request |
-| Windows distribution | Build-Desktop, package_desktop | release | Test-Portable, Windows title and metadata, six files, clean extraction under a restricted PATH | Verified locally in 0.1.4 | publication and production signing excluded |
+| Windows distribution | Build-Desktop, package_desktop | release | Test-Portable, Windows title and metadata, six files, clean extraction under a restricted PATH | Verified locally in 0.1.4 | no binary release or production signing |
 | Existing Windows profiles | 0.1.3 builds, loot and preferences | storage, account/vault, migration | both launchers on synthetic default and custom homes, fake credential store | [Verified locally](PROGRESS.md#poe2-optimizer-014) | live account renewal excluded |
 
 ## Reference boundaries

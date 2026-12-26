@@ -121,7 +121,7 @@ impl Registration {
     pub fn fork() -> Self {
         Self {
             client_id: "pob".into(),
-            contact: "https://github.com/Militskiy/PathOfBuilding-PoE2/issues".into(),
+            contact: "https://github.com/Militskiy/PoE2-Optimizer".into(),
             host: "localhost".into(),
             ports: vec![49082, 49083, 49084],
             path: String::new(),

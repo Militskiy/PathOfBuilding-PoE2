@@ -1,8 +1,12 @@
 # Implementation log
 
+## Fork repository
+
+[PoE2 Optimizer](https://github.com/Militskiy/PoE2-Optimizer) uses `main` for development. The portable guide and the HTTP user agent link to the fork homepage. The revisions below identify the same source trees in the published history. The calculator stays pinned to the original fork and upstream revisions.
+
 ## PoE2 Optimizer 0.1.4
 
-26 December 2026. Starting revision `06dcc0b8056b00db2b0fa3447b59b1b102a5627a`. Windows branding and binary target in `117dd3811ef235494a534c220919f430337bfd76`, signed package in `f544273744e4ca47535d3545fb714d62ae739920`. The library stays `pob2_optimizer`. The window title does not select a profile. This build has no eframe persistence feature and loads preferences from SQLite.
+26 December 2026. Starting revision `7bc5a5cb1db65cecc362197ca17bcfe96b7469e6`. Windows branding and binary target in `7ac710f966683fd207a3b7a5c2d7867d8b991a13`, signed package in `d4899a9110fccfbc8ddd487f9c7e51113ec7b09c`. The library stays `pob2_optimizer`. The window title does not select a profile. This build has no eframe persistence feature and loads preferences from SQLite.
 
 - Windows x64, Rust 1.100.0 GNU. Formatting, locked all-target checks, Clippy with warnings denied and 153 regular tests passed before and after the rename. The signed calculator passed in debug and release, including a separate 150-calculation endurance run. Ten focused desktop and crafting checks produced 62 synthetic views. Reviewed all eight pages and representative narrow, scaled, consent and recovery views.
 - Tested the [first upgrade](DELIVERY.md#first-upgrade-from-poe2-assistant) with a rebuilt 0.1.3 and a fresh 0.1.4 extraction. Each launcher refused the other's signed filename. The default and explicit homes retained the build, loot, rules, SQLite application ID and schema. Read-only comparisons left the database byte-identical. Both versions read a subsequent preference edit. The fake credential store passed restart, rotation and stale-window checks.
@@ -12,7 +16,7 @@
 
 ## 2026-12-25 · M0 · Baseline
 
-- Fork `Militskiy/PathOfBuilding-PoE2` at `c14083d742bdd069946ae201381389bbcf9848dd`. Its parent is upstream dev `cce19dded62c037ef570ebbcb7080dc18adb83cb`, checked with ls-remote. Local branch `assistant/native-desktop` from origin/dev. A clean sparse checkout at the same fork tip permits development during the full history download.
+- Fork baseline at `c14083d742bdd069946ae201381389bbcf9848dd`. Its parent is upstream dev `cce19dded62c037ef570ebbcb7080dc18adb83cb`, checked with ls-remote. Local branch `assistant/native-desktop` from origin/dev. A clean sparse checkout at the same fork tip permits development during the full history download.
 - Verified release references `fe64d19f40608af7595d4a737441c7651aa33e2f` (0.27.0) and `e149e23ace8f0af29a50b385d0703c28b3b74701` (0.28.0). No changes to upstream Lua or generated data. Read the upstream instructions, glossary, architecture, licence and closest import, comparison and equipment cases.
 - Added the roadmap and feature, verification, engine and GGG guides to docs/assistant, linked from the fork README. Added the capability matrix, build notes, scoped instructions and ignore rules. The original interface contains seven pages. Preserve the reference's original eclipse, crest, font fallback and charcoal/gold theme. Replace Markdown parsing at the UI boundary with typed results.
 - Used a disposable source allowlist, isolated homes and five reference test modules (character import, quick loot, exchange, market speed, loadout). Python 3.12.1, 81 cases in 7.743 s, 71 passed, 0 failed, 10 optional Lua tests skipped. No original project writes, account traffic or clipboard access. The old working directory had 116 status entries. The reference result applies only to that copy.
@@ -54,7 +58,7 @@ All figures are local medians. A batch contains three calculations. Warm values 
 
 ## 2026-12-25 · M2 · Offline drops
 
-Based on M1 `4b95f26af0ebad8e8f3269921ccae3b4279a0d22`. Implemented the egui shell, Windows history reader, direct Rust CLI, item parser, rules, trade filters, evidence, tables, history and versioned SQLite storage under assistant. Existing PoB2 code remains unchanged. Reused the reference's original artwork and the 36 item rule sets. Bundled the Exiled Exchange 2 attribution alongside the filter adapter. No external overlay or listing requests. Windows history is available only through the requested input mode. No live clipboard, sign-in or browser actions were tested.
+Based on M1 `ad2fd0f0e4ff86b7241e595c957ecb3aa43d864a`. Implemented the egui shell, Windows history reader, direct Rust CLI, item parser, rules, trade filters, evidence, tables, history and versioned SQLite storage under assistant. Existing PoB2 code remains unchanged. Reused the reference's original artwork and the 36 item rule sets. Bundled the Exiled Exchange 2 attribution alongside the filter adapter. No external overlay or listing requests. Windows history is available only through the requested input mode. No live clipboard, sign-in or browser actions were tested.
 
 ### Standards
 
@@ -74,7 +78,7 @@ Nine release CLI smoke scenarios passed on a minimal System32 PATH with a fresh 
 
 ## 2026-12-25 · M3 · Characters and upgrades
 
-Based on M2 `829d3f4a399c00e35ce37659060988713bdfdc13`. Added account, snapshots, gear, desktop dialogs, build commands, schema 2, the private Lua adapter checks and the complete synthetic Ranger fixture. No shared or generated PoB source changes. The pinned calculator remains the fork's dev commit `c14083d742bdd069946ae201381389bbcf9848dd`. The updated bridge pack has SHA-256 `c529c9b70eb2c209e0b273cd77a4a0485db8c283dc2d807c04cf511174bd7a72`.
+Based on M2 `253c2276271facc2e6657663ae785a61fe18d572`. Added account, snapshots, gear, desktop dialogs, build commands, schema 2, the private Lua adapter checks and the complete synthetic Ranger fixture. No shared or generated PoB source changes. The pinned calculator remains the fork's dev commit `c14083d742bdd069946ae201381389bbcf9848dd`. The updated bridge pack has SHA-256 `c529c9b70eb2c209e0b273cd77a4a0485db8c283dc2d807c04cf511174bd7a72`.
 
 The fork's public registration is used for this interface on the owner's instruction. Reviewed guidelines, public-client flow and API resources again on December 25. See [account notes](GGG.md) for links and boundaries. Credentials last only for this process. A verified subject and character hash, league, selection and saved revision guard the final commit. Runtime requests reuse a warm worker and never pass bearer credentials to it. Only a signed synthetic import and fake account responses were tested. No live sign-in, game or real account data. The optional credential vault is unnecessary without persistent sign-in.
 
@@ -98,7 +102,7 @@ Eleven release command checks passed with a fresh isolated database and System32
 
 ## 2026-12-25 · M4 · Market
 
-Based on M3 `e26c096e8d5d8ab764a950373b6fc7a07dd921c7`. Added the separate catalog index, schema 3 for public observations, the market, CLI, desktop and trade link modules, fixtures and tests. The account transport and engine are unchanged. See [market setup](MARKET.md) for providers and the offline workflow.
+Based on M3 `e395db02e9ddd61a48bea7a91a71934a3aebe274`. Added the separate catalog index, schema 3 for public observations, the market, CLI, desktop and trade link modules, fixtures and tests. The account transport and engine are unchanged. See [market setup](MARKET.md) for providers and the offline workflow.
 
 Reviewed the public GGG, RePoE, poe.ninja and Scout source boundaries. The native app gets public GGG hourly digests separately from its account connection. The eight unique and fifteen exchange overview feeds use an operator cache in accordance with provider guidance. No public backend has been provisioned. Without one, live category coverage stays partial. Saved snapshots work offline. Development tests used synthetic data for every price and network response except the explicit static game catalog download. No live listings or character data were accessed.
 
@@ -141,7 +145,7 @@ The signed bridge now supplies allocated passive labels during import and option
 
 ## Standards
 
-The M5 review against `ce10b17ebe4d3b04de4ebb299d0ad0bff42b38e8` raised thirteen documented concerns and five design concerns. The highest risk was a credential marker surviving in loot history and the converted backup. The corrections and disposition follow the original finding order.
+The M5 review against `a91c308b92f771683d7b022e0c1fb6e01442c3f4` raised thirteen documented concerns and five design concerns. The highest risk was a credential marker surviving in loot history and the converted backup. The corrections and disposition follow the original finding order.
 
 1. Clean optional metadata before forming native records. Inspect normalized fields, reject remaining private markers, remove account settings and test the output and backup with synthetic sentinels. An initial broad match changed five Plague Bearer translations. Regression cases distinguish those descriptions from credentials.
 2. Honor the gear service's comparable damage flag in both incremental and full fits, including invalid skill selections.
@@ -188,7 +192,7 @@ M5 review totals are 18 standards findings, with credential retention the highes
 
 ## 2026-12-26 · M6 · Windows delivery
 
-- Starting at `3804aa79848c595093a7832385beb2cff748c42c`, kept the fork at `c14083d742bdd069946ae201381389bbcf9848dd` for the bundled engine and upstream `cce19dded62c037ef570ebbcb7080dc18adb83cb` for comparison. No changes to the fork's original Lua, generated inputs or player data. All test profiles are synthetic. [Reproduction steps](DELIVERY.md) include key setup, an offline build, clean install and a disposable second release.
+- Starting at `b7be2ad74bac68745baabd8844638c8e44a95198`, kept the fork at `c14083d742bdd069946ae201381389bbcf9848dd` for the bundled engine and upstream `cce19dded62c037ef570ebbcb7080dc18adb83cb` for comparison. No changes to the fork's original Lua, generated inputs or player data. All test profiles are synthetic. [Reproduction steps](DELIVERY.md) include key setup, an offline build, clean install and a disposable second release.
 - Added the combined native and calculator update dialog, CLI, authenticated inventory, launcher, verification and recovery under `assistant/src/release`, `src/desktop`, `src/cli` and `src/engine`. Use a separate signing authority for Windows releases. Stage a complete immutable version and replace a small selection in one rename. Verify the selected EXE on forwarding and the complete installation on staging, verification and recovery. Each managed host retains its own calculator selection per home. Leave the original launcher intact. A changed input, failed validation or interrupted selection must preserve the previous pair.
 - Closed a race between calculation, preview and save. Bind real jobs to the digest they opened and check the same digest under the update lock while saving. A second process can still change selections between operations. The stale preview then requires another review. The unsupported Squire collection now fails explicitly instead of dropping equipment.
 - Updated the seven pages, compact navigation, keyboard controls, selectable values, modal scrolling, accessible names, full cell detail and recovery messages. Rendered 46 synthetic views including status errors, long labels, high DPI and 724 × 480 forms. A focus check caught the final recovery action below the visible window. The fix scrolls newly focused controls into view and the regression assertion checks their bounds.

@@ -1,6 +1,6 @@
 PoE2 Optimizer
 Windows x64  |  Local build of the Militskiy Path of Building 2 fork
-https://github.com/Militskiy/PathOfBuilding-PoE2
+https://github.com/Militskiy/PoE2-Optimizer
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 

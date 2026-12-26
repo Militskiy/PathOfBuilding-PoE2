@@ -1,6 +1,6 @@
 # Developing PoE2 Optimizer
 
-Use the `PoE2-optimizer` Git root on `main` for integration. The private workspace and its dormant copy are for recovery. Keep `dev`, `assistant/native-desktop` and tags intact. The fork is `origin`. [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) is the read-only `upstream`.
+Use the `PoE2-optimizer` Git root on `main` for integration. The private workspace and its dormant copy are for recovery. Keep `dev`, `assistant/native-desktop` and tags intact. The `origin` remote points to [Militskiy/PoE2-Optimizer](https://github.com/Militskiy/PoE2-Optimizer). [Path of Building 2 Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) is the read-only `upstream`.
 
 Read [AGENTS.md](../../AGENTS.md), the [Windows instructions](../../assistant/AGENTS.md), the [plan](README.md), [capabilities and gaps](PARITY.md) and [recent checks](PROGRESS.md). The [remaining interface work](README.md#after-parity) is tracked with the plan.
 
