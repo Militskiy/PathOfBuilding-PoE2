@@ -1,7 +1,9 @@
 //! Native crafting planner. No account, price requests or live character reads.
 //! All inputs and transitions are owned copies, including those from saved loot.
 use super::Side;
+mod comparison;
 mod costs;
+pub use comparison::{BuildComparison, Impact};
 mod coverage;
 pub use coverage::{Candidate, Coverage, Mechanic};
 mod goals;

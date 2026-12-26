@@ -27,6 +27,7 @@ fn main() -> Result<()> {
         return Ok(());
     };
     let mut worker = Worker::spawn(Path::new(&path))?;
+    crafted_endpoints(&mut worker)?;
     character_classes(&mut worker)?;
     discovery(&mut worker)?;
     progression(&mut worker)?;
@@ -1069,6 +1070,88 @@ fn progression(worker: &mut Worker) -> Result<()> {
     println!(
         "Passed support, gloves, gem, two-node path and boots. +91 life, +25% speed beyond leveling, 5 Ex spent, 3 Ex reserved. Mana gap {}",
         actions[gem]["mana_above_regen_per_second"]
+    );
+    Ok(())
+}
+
+fn crafted_endpoints(worker: &mut Worker) -> Result<()> {
+    use pob2_optimizer::craft::planner as p;
+    let home = tempfile::tempdir()?;
+    let cancel = p::Cancel::default();
+    let xml = engine::DEMO
+        .replace("level=\"1\" main", "level=\"75\" main")
+        .replace("AutoMode=\"true\"", "AutoMode=\"false\"");
+    let start = std::time::Instant::now();
+    for key in ["boots", "sword82"] {
+        let input = p::read_item(p::example(key))?;
+        let req = p::Request {
+            goals: p::Goals::for_example(key),
+            strategy: p::Strategy {
+                risk: key == "sword82",
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let report = p::analyze(home.path(), "Practice", &input, &req, &cancel)?;
+        let fingerprint = report.item.fingerprint();
+        let demo = if key == "boots" {
+            xml.clone()
+        } else {
+            xml.replace(
+                "+14 to maximum Life",
+                "+14 to maximum Life\n+200 to Strength\n+200 to Dexterity",
+            )
+        };
+        let comparison = report.compare_copy(&demo, Some("Blade of Night"), 0, worker, &cancel)?;
+        ensure!(!comparison.rows.is_empty(), "No compared equipment");
+        for row in &comparison.rows {
+            println!(
+                "Crafted {key} {} {} · blocked {:?} · socket-free {:?} · additional {:?} · total {:?}",
+                row.endpoint,
+                row.slot,
+                row.unavailable,
+                row.socket_free.get("life"),
+                row.socket_effect.get("fire"),
+                row.equipped_to_finished.get("fire")
+            );
+        }
+        ensure!(
+            report.item.fingerprint() == fingerprint && report.progress.receipts.is_empty(),
+            "Calculator touched the item or progress"
+        );
+        if key == "boots" {
+            assert_eq!(comparison.basis, "Verified branch");
+            assert_eq!(comparison.rows.len(), 2);
+            for (row, life) in comparison.rows.iter().zip([66., 85.]) {
+                ensure!(
+                    row.unavailable.is_none(),
+                    "Unexpected failure {:?}",
+                    row.unavailable
+                );
+                assert_eq!(row.socket_free.get("life"), Some(&life));
+                assert_eq!(row.socket_effect.get("fire_uncapped"), Some(&14.));
+                assert_eq!(row.equipped_to_finished.get("fire_uncapped"), Some(&24.));
+            }
+        } else {
+            assert!(comparison.basis.starts_with("Hypothetical"));
+            assert!(
+                comparison
+                    .rows
+                    .iter()
+                    .any(|r| r.slot == "Weapon 1" && r.unavailable.is_none())
+            );
+            assert_eq!(report.proof.status, p::Status::NoProof);
+            let low = report.compare_copy(engine::DEMO, None, 0, worker, &cancel)?;
+            assert!(
+                low.rows
+                    .iter()
+                    .all(|r| r.unavailable.is_some() && r.equipped_to_finished.is_empty())
+            );
+        }
+    }
+    println!(
+        "Passed crafting endpoints, separated sockets and hypothetical sword in {:.1} ms",
+        start.elapsed().as_secs_f64() * 1000.
     );
     Ok(())
 }

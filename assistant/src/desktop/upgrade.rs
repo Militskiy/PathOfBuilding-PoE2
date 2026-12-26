@@ -14,7 +14,7 @@ use anyhow::ensure;
 #[derive(Default)]
 pub(super) struct Form {
     account: Option<Arc<Account>>,
-    engine: Runtime,
+    pub(super) engine: Runtime,
     pub(super) summaries: Vec<Summary>,
     pub(super) name: String,
     pub(super) skill: String,

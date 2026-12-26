@@ -108,6 +108,18 @@ These samples check the implementation against the supplied tables. Zero sampled
 
 Under **Plan**, expand the Essence comparison and other methods. Each choice shows its scope, constraints and any applicable prices. Under **One Exalt** or a Regal or Exalted step in **Progress**, expand the Omen comparison to inspect each combination of grade and side. One-use odds always refer to the displayed item and target. The side Omen can exclude that target or be redundant. Recheck slots and protected lines before any action.
 
+## Check character impact on a copy
+
+Under **Plan**, expand **Check character impact in PoB2** and press **List saved builds**. The app reads only local builds for the selected league. Select a complete build and press **Compare on a copy**. This optional comparison runs through the signed LuaJIT worker. It never refreshes an account, changes the equipment or records a craft. The selected character revision is checked before and after the calculation. A manual stat profile cannot substitute for a full build.
+
+The current item, the selected branch of a verified plan, or a separately labelled hypothetical set of explicit tiers can be compared. The last option requires risk opt-in and an available slot for each new target. It makes no claim that the item can be crafted. Existing rolls are preserved. Unknown rolls are shown at low and high endpoints. These are examples, not bounds on every character statistic. Invalid swaps and unmet requirements suppress the result. Unavailable skill comparisons suppress damage.
+
+The three changes have different baselines. **Socket-free swap** compares both items without socket effects. **New sockets only** compares the finished item before and after its inserts. **Equipped to finished** compares the full starting build against the full finished copy. The first two do not account for the original item's removed augments in the same way as the last one.
+
+Add `--compare-saved "Local name"` and optionally `--branch 1` to a `plan-craft` command for the same calculation. The report includes the signed calculator identifier and local revision without embedding character XML. In the desktop app use **Report** to generate Markdown or JSON. The text preview is limited to 20 kB. **Copy full report** includes all the checked data, manual material amounts and observations. A changed input invalidates the displayed report.
+
+**Compare a fresh base on Instant Buyout** uses the existing verified official search for a Normal base at exactly the selected item level (60–100), with minimum quality and socket count. It is an explicit browser action. The planner fetches no listings and sets no price ceiling. Recheck availability, exact properties, sockets and price in game.
+
 ## Original design and worked examples
 
 The following design describes the desired coverage and the original evidence. See the implementation notes above for the supported subset. Prices in examples are illustrative.

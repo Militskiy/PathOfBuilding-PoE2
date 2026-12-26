@@ -5,7 +5,11 @@ use crate::{
     craft::{Side, planner as p},
     market::browse::Record,
 };
+mod impact;
+pub(super) use impact::ImpactAnswer;
 mod editor;
+mod export;
+pub(super) use export::Export;
 mod guarantees;
 mod odds;
 mod rehearsal;
@@ -24,6 +28,7 @@ enum Tab {
     Track,
     Exalt,
     Rehearsal,
+    Report,
 }
 
 #[derive(Default)]
@@ -34,6 +39,8 @@ pub(super) struct Form {
     draft: editor::Draft,
     store: supplies::Editor,
     simulation: p::Settings,
+    local: impact::Selector,
+    pub(super) export: Option<Export>,
     branch: usize,
     exalt_ui: odds::Controls,
     journal: Arc<p::Journal>,
@@ -105,6 +112,10 @@ enum Action {
     Import(Start),
     Update,
     Rehearse,
+    LoadBuilds,
+    Export(Format),
+    Search(u32),
+    Compare,
     Clear,
     Cancel,
 }
@@ -173,11 +184,13 @@ impl Assistant {
         let league = self.league.clone();
         let state = &mut self.craft;
         state.problem = None;
+        state.export = None;
         let previous = state.report.take().filter(|_| change.is_some());
         state.tracker.reset_input();
         state.branch = 0;
         if start.is_some() {
             state.store = Default::default();
+            state.local = Default::default();
             state.simulation = Default::default();
             state.exalt_ui = Default::default();
             state.journal = Default::default();
@@ -286,6 +299,7 @@ impl Assistant {
         let mut action = None;
         let busy = self.busy;
         let state = &mut self.craft;
+        state.drop_obsolete_results();
         ui.horizontal_wrapped(|ui| {
             for (tab, label) in [
                 (Tab::Base, "Base item"),
@@ -295,6 +309,7 @@ impl Assistant {
                 (Tab::Track, "Progress"),
                 (Tab::Exalt, "One Exalt"),
                 (Tab::Rehearsal, "Rehearse"),
+                (Tab::Report, "Report"),
             ] {
                 let enabled = tab == Tab::Base || state.item.is_some();
                 let active = tab == state.tab;
@@ -349,7 +364,8 @@ impl Assistant {
                     Tab::Track=>state.track_panel(ui,&mut action,busy),
                     Tab::Exalt=>state.exalt_panel(ui,&mut action),
                     Tab::Rehearsal=>state.rehearsal_panel(ui,&mut action,busy),
-                    Tab::Review => state.review_panel(ui, &mut action),
+                    Tab::Review => state.review_panel(ui, &mut action,busy),
+                    Tab::Report=>state.export_panel(ui,&mut action,busy),
                     Tab::Supplies => state.supply_panel(ui, &self.league, &mut action),
                 }
                 ui.add_space(12.);
@@ -364,9 +380,12 @@ impl Assistant {
             Some(Action::Import(source)) => self.crafting_run(parent.ctx(), Some(source)),
             Some(Action::Update) => self.crafting_run(parent.ctx(), None),
             Some(Action::Rehearse) => self.rehearse(parent.ctx()),
+            Some(Action::LoadBuilds) => self.impact_load(parent.ctx()),
+            Some(Action::Compare) => self.impact_compare(parent.ctx()),
+            Some(Action::Export(format)) => self.craft_export(parent.ctx(), format),
+            Some(Action::Search(level)) => self.craft_search(parent.ctx(), level),
             Some(Action::Cancel) => {
                 self.invalidate();
-                self.craft.report = None;
                 self.craft.problem = Some("Cancelled. No result or expense was recorded.".into());
             }
             Some(Action::Clear) => {
@@ -377,6 +396,33 @@ impl Assistant {
                 self.craft.request = Default::default();
             }
             None => (),
+        }
+    }
+}
+
+impl Form {
+    fn drop_obsolete_results(&mut self) {
+        let Some(report) = self.report.as_mut() else {
+            return;
+        };
+        if report
+            .request
+            .rehearsal
+            .is_some_and(|s| s != self.simulation)
+        {
+            let r = Arc::make_mut(report);
+            r.rehearsal = None;
+            r.rehearsal_issue = None;
+            r.request.rehearsal = None;
+            self.export = None;
+        }
+        if report
+            .comparison
+            .as_ref()
+            .is_some_and(|v| v.branch != self.branch || !self.local.same_selection())
+        {
+            Arc::make_mut(report).comparison = None;
+            self.export = None;
         }
     }
 }

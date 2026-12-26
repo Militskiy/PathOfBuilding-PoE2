@@ -100,7 +100,7 @@ fn finished(ui: &mut Ui, r: &Report, path: &Leaf) {
 }
 
 impl Form {
-    pub(super) fn review_panel(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
+    pub(super) fn review_panel(&mut self, ui: &mut Ui, action: &mut Option<Action>, busy: bool) {
         let Some(r) = self.report.as_deref() else {
             if self.problem.is_some() && ui.button("Review targets").clicked() {
                 self.tab = Tab::Targets
@@ -254,6 +254,8 @@ impl Form {
                 right(ui);
             }
         }
+        self.local.panel(ui, action, r, self.branch, busy);
+        export::search(ui, action, r, busy);
         section(ui, "Search and alternatives", |ui| {
             ui.label(&proof.scope);
             caption(

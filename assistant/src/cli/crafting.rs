@@ -58,6 +58,12 @@ pub struct PlanCraft {
     pub preset: Option<String>,
     #[arg(long,default_value="json",value_parser=["json","markdown"])]
     pub format: String,
+    /// Optional local build. Compare on disposable PoB2 copies only.
+    #[arg(long)]
+    pub compare_saved: Option<String>,
+    /// One-based observed branch in the verified plan.
+    #[arg(long, requires = "compare_saved")]
+    pub branch: Option<usize>,
 }
 impl PlanCraft {
     pub fn call(self, home: &Path) -> Result<String> {
@@ -118,7 +124,25 @@ impl PlanCraft {
             }
         };
         ensure!(!self.league.trim().is_empty(), "Choose a league");
-        let report = p::analyze(home, &self.league, &item, &request, &p::Cancel::default())?;
+        let cancel = p::Cancel::default();
+        let mut report = p::analyze(home, &self.league, &item, &request, &cancel)?;
+        if let Some(name) = self.compare_saved {
+            let branch = self.branch.unwrap_or(1);
+            ensure!(branch > 0, "Branch numbers start at 1");
+            let saved = crate::snapshots::require(
+                &crate::storage::open(home, false)?,
+                &self.league,
+                &name,
+            )?;
+            let runtime = crate::engine::Runtime::default();
+            report.comparison = Some(report.compare_saved(
+                home,
+                &runtime,
+                &saved.summary()?,
+                branch - 1,
+                &cancel,
+            )?);
+        }
         if self.format == "markdown" {
             Ok(report.markdown())
         } else {

@@ -123,6 +123,7 @@ fn render_crafting() -> Result<()> {
         ("no-proof", "sword82", 960, 675, 1),
         ("track", "sword82", 1380, 900, 1),
         ("rehearsal", "sword82", 1430, 1010, 1),
+        ("report", "one-exalt", 1210, 820, 1),
         ("trial", "one-exalt", 790, 665, 1),
         ("compact", "boots", 724, 480, 1),
         ("dpi", "", 900, 660, 2),
@@ -172,6 +173,12 @@ fn render_crafting() -> Result<()> {
             assert!(app.craft.report.as_ref().unwrap().rehearsal.is_some());
             assert!(app.craft.request.rehearsal.is_none());
         }
+        if name == "report" {
+            app.craft.tab = Tab::Report;
+            app.craft_export(&ctx, Format::Markdown);
+            finish(&ctx, &mut app);
+            assert!(app.craft.export.as_ref().unwrap().text.contains("0.168%"));
+        }
         let mut paint = || {
             let mut input = RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w as f32, h as f32))),
@@ -217,6 +224,30 @@ fn observed_result_and_undo_cross_the_worker_boundary() -> Result<()> {
     finish(&ctx, &mut app);
     assert!(app.craft.journal.is_empty());
     assert!(app.craft.report.as_ref().unwrap().rehearsal.is_some());
+    app.craft_export(&ctx, Format::Json);
+    finish(&ctx, &mut app);
+    let doc: serde_json::Value = serde_json::from_str(&app.craft.export.as_ref().unwrap().text)?;
+    assert_eq!(doc["rehearsal"]["primary"]["trials"], p::TRIALS);
+    app.craft.simulation.seed += 1;
+    app.craft.drop_obsolete_results();
+    assert!(app.craft.export.is_none() && app.craft.report.as_ref().unwrap().rehearsal.is_none());
+    let search = crate::trade::filters::base(
+        &app.league,
+        &app.craft.item.as_ref().unwrap().base,
+        82,
+        0,
+        0,
+    )?;
+    let query = crate::trade::buyout(&search.url, &app.league)?;
+    assert_eq!(
+        query["filters"]["type_filters"]["filters"]["rarity"]["option"],
+        "normal"
+    );
+    assert_eq!(
+        query["filters"]["type_filters"]["filters"]["ilvl"]["min"],
+        82
+    );
+    assert!(query["filters"]["trade_filters"]["filters"]["price"].is_null());
     let id = p::library().tier("Greatsword", "hybrid", 1)?.id.clone();
     app.crafting_task(
         &ctx,

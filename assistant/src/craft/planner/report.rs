@@ -56,6 +56,7 @@ pub struct Report {
     pub rehearsal_issue: Option<String>,
     pub methods: Vec<super::Recipe>,
     pub coverage: super::Coverage,
+    pub comparison: Option<super::BuildComparison>,
     pub quotes: std::collections::BTreeMap<String, super::Quote>,
     pub pricing_warning: Option<String>,
     pub starting_value: super::Money,
@@ -133,6 +134,7 @@ impl Report {
         self.progress_text(&mut out);
         self.odds_text(&mut out);
         self.rehearsal_text(&mut out);
+        self.comparison_text(&mut out);
         self.coverage_text(&mut out);
         let _ = writeln!(
             out,
@@ -235,6 +237,7 @@ pub fn analyze_in(
     let methods = super::ingredients(item, goals);
     let coverage = super::Coverage::check(item, goals, &methods, &progress, &book);
     Ok(Report {
+        comparison: None,
         coverage,
         odds,
         rehearsal,
@@ -574,6 +577,41 @@ impl Report {
                     mechanic.inputs.join(" + "),
                     bill.detail()
                 );
+            }
+        }
+    }
+}
+
+impl Report {
+    fn comparison_text(&self, out: &mut String) {
+        let Some(c) = &self.comparison else { return };
+        let _ = writeln!(
+            out,
+            "\n## PoB2 comparison · {}\n\n{} · engine {} · branch {} · saved revision {}\n\nLow and high rolls are examples. They do not bound every character statistic.\n",
+            c.basis,
+            c.engine_version,
+            c.engine_digest,
+            c.branch + 1,
+            c.character_revision
+        );
+        for warning in &c.warnings {
+            let _ = writeln!(out, "- {}", literal(warning));
+        }
+        for row in &c.rows {
+            let _ = writeln!(out, "\n### {} · {}\n", row.slot, row.endpoint);
+            if let Some(reason) = &row.unavailable {
+                let _ = writeln!(out, "Unavailable · {}", literal(reason));
+                continue;
+            }
+            for (name, stats) in [
+                ("Socket-free swap", &row.socket_free),
+                ("New sockets only", &row.socket_effect),
+                ("Equipped to finished", &row.equipped_to_finished),
+            ] {
+                let _ = writeln!(out, "- {name} · {}", super::Impact::deltas(stats));
+            }
+            for warning in &row.warnings {
+                let _ = writeln!(out, "- {}", literal(warning));
             }
         }
     }

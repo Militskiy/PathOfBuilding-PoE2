@@ -65,6 +65,7 @@ pub struct Instruction {
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Leaf {
+    pub finished_item: Item,
     pub instructions: Vec<Instruction>,
     pub observed: Vec<String>,
     pub operations: Vec<String>,
@@ -187,6 +188,7 @@ impl Verifier<'_> {
                 "Unproved terminal outcome"
             );
             self.paths.push(Leaf {
+                finished_item: item.clone(),
                 observed: self.observed.clone(),
                 instructions: self.instructions.clone(),
                 operations: self.operations.clone(),

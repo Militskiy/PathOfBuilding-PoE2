@@ -174,6 +174,8 @@ enum Reply {
     Startup(Vec<String>),
     Upgrade(Box<upgrade::Answer>),
     Crafting(Box<crafting::Answer>),
+    CraftImpact(Box<crafting::ImpactAnswer>),
+    CraftExport(crafting::Export),
     Table(Table),
     Quick(Table, Arc<(loot::Run, Options)>, bool),
     Market(Box<market::Loaded>),
@@ -491,6 +493,8 @@ impl Assistant {
             match msg.result {
                 Ok(Reply::Upgrade(message)) => self.upgrade_reply(ctx, *message),
                 Ok(Reply::Crafting(answer)) => self.crafting_reply(*answer),
+                Ok(Reply::CraftImpact(answer)) => self.impact_reply(*answer),
+                Ok(Reply::CraftExport(doc)) => self.craft.export = Some(doc),
                 Ok(Reply::Startup(choices)) => {
                     self.leagues = choices;
                     if let Some(first) = self.leagues.first().cloned() {

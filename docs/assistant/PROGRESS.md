@@ -343,3 +343,7 @@ Added the Rehearse view, historical and manual price scenarios, separate startin
 The 24 targeted checks included a tower shield, complete cost of combined actions, limits, missing quotes, protected inventory, cancellation and keeping tests separate from recorded expenses. Reviewed twelve offscreen Crafting states and fixed compact wrapping. Normalized item JSON discards unrelated fields and Markdown treats unresolved text as data. No player data or live prices used.
 
 The full offline gate passed formatting, all-target check, warnings-denied Clippy, 143 tests and the separate signed PoB2 harness. Seven environment-specific cases were left out of the default run. Existing single-action Essence and Exalted comparisons continued to produce the verified endpoints.
+
+## Optional finished item checks · 26 December
+
+The signed calculator gate exercised a verified boots branch, both six-T1 Greatsword endpoints, and an under-level build. Against the synthetic equipped boots the swap added 66–85 Life. The rune added 14 fire resistance, with 24 total change against the current item. The optional endpoint group took 2.92 seconds in the development harness. The rest of the signed calculator suite passed. The new view reuses the upgrade worker on disposable XML and requires a separate local selection. No GGG requests were made. The desktop report previews and no-ceiling Instant Buyout query were checked in the focused 24-test run.
